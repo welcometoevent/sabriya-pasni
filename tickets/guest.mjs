@@ -23,4 +23,7 @@ el('order').onsubmit=async e=>{e.preventDefault();if(busy)return;const t=selecte
  busy=true;el('buy').disabled=true;try{const r=await ticketRequest('guest.order',{token,order_token:orderToken,type_id:t.id,quantity,expected_price_cents:t.price_cents,mock_consent:el('consent').checked});receipt(r,orderToken)}
  catch(e){status(e.message+' Retry the same order if needed.')}finally{busy=false;el('buy').disabled=false}};
 el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);status('Private receipt link copied.')}catch{status('Copy the address from your browser.')}};
+// A sales or receipt link opened in this tab may change only the fragment.
+// Reload to discard the old capability, form state and receipt. replaceState does not fire hashchange.
+window.addEventListener('hashchange',()=>location.reload());
 start().catch(e=>status(e.message));
