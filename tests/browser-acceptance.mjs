@@ -22,7 +22,7 @@ const owner=await context.newPage(),guest=await guestContext.newPage(),foreign=a
 for(const p of [owner,guest,foreign])p.setDefaultTimeout(20000);
 async function visible(page,selector){await page.locator(selector).waitFor({state:'visible'})}
 async function contains(page,selector,word){await page.locator(selector).filter({hasText:word}).waitFor({state:'visible'})}
-async function noOverflow(page){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Unexpected page horizontal overflow')}
+async function noOverflow(page){const dimensions=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));assert.ok(dimensions.document<=dimensions.viewport+2,'Unexpected page horizontal overflow: '+JSON.stringify(dimensions))}
 async function signIn(page,user){await page.goto(origin+'/app/');try{await page.locator('#login:not([disabled])').waitFor({state:'visible'});await page.locator('#email').fill(user.email);await page.locator('#password').fill(user.password);await page.locator('#login').click();await visible(page,'#dashboard')}catch(e){console.error('Login UI diagnostics:',await page.locator('#configuration').textContent(),await page.locator('#authMsg').textContent());throw e}}
 try{
  await signIn(owner,a);console.log('Owner sign-in passed');await owner.locator('#toggleCreate').click();
