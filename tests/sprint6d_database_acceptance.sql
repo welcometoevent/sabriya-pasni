@@ -6,6 +6,7 @@ insert into public.invitations(id,event_id,household_name,token_hash,max_guests,
 set local role authenticated;
 do $$begin
  begin perform public.staging_notice_candidate('resend');raise exception 'Browser candidate allowed';exception when insufficient_privilege then null;end;
+ begin perform public.notice_delivery_history(gen_random_uuid(),gen_random_uuid());raise exception 'Browser delivery history allowed';exception when insufficient_privilege then null;end;
  begin perform 1 from public.notice_staging_dispatches;raise exception 'Browser saw dispatches';exception when insufficient_privilege then null;end;
 end$$;
 reset role;
@@ -39,6 +40,11 @@ begin
  if not public.finish_staging_notice(n,'notice_message') then raise exception 'Notice binding failed';end if;
  if public.apply_notice_provider_event('resend','evt_notice','delivered','notice_message','guest@example.invalid')<>'delivered' then raise exception 'Reminder delivery not recorded';end if;
  if (select state from public.notice_staging_dispatches where id=n)<>'delivered' then raise exception 'Reminder ledger not reconciled';end if;
+ if public.notice_delivery_mode()<>'allowlisted-staging' then raise exception 'Staging mode not reflected';end if;
+ if not exists(select 1 from jsonb_array_elements(public.notice_delivery_history(e,a)) x where x->>'id'=s::text and (x->>'provider_delivered')::integer=1) then raise exception 'Owner aggregate missing';end if;
+ if public.notice_delivery_history(e,gen_random_uuid())<>'[]'::jsonb then raise exception 'Cross-owner aggregate exposed';end if;
+ if public.notice_delivery_history(e,a)::text like '%notice_message%' or public.notice_delivery_history(e,a)::text like '%guest@example.invalid%' then raise exception 'Private delivery metadata exposed';end if;
+
  s:=public.create_notice_schedule(e,a,gen_random_uuid(),'event_reminder','email','all',null,null);perform public.materialize_notices();
  c:=public.staging_notice_candidate('resend');job:=(c->>'job_id')::uuid;
  if job is null or public.reserve_staging_notice('resend',i,1,job,'guest@example.invalid',repeat('c',64)) is not null then raise exception 'Budget not enforced';end if;

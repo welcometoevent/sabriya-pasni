@@ -2,6 +2,7 @@ import config from './config.mjs';
 export const el=id=>document.getElementById(id);
 export function endpoint(){
  if(!config.url||!config.publishableKey)throw Error('Staging configuration required. The commercial portal is not activated.');
+ if(config.allowedOrigin&&location.origin!==config.allowedOrigin)throw Error('This package is restricted to the approved staging origin.');
  const url=new URL(config.url);
  if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw Error('Invalid backend URL.');
  if(!config.publishableKey.startsWith('sb_publishable_')){

@@ -26,6 +26,7 @@ export function scheduleInput(input){
 const ownerActions=new Set(['admin.history','admin.schedule','admin.cancel']);
 const guestActions=new Set(['guest.preferences','guest.consent','guest.optout','guest.verify_contact','guest.unsubscribe']);
 export function createNotificationHandler(db,{origins=['http://localhost:8000']}={}){
+ const mode=async()=>db.deliveryMode&&await db.deliveryMode()==='allowlisted-staging'?'allowlisted-staging':'mock';
  return async req=>{
   const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(origin&&origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
@@ -50,7 +51,7 @@ export function createNotificationHandler(db,{origins=['http://localhost:8000']}
     if(typeof input.event_id!=='string'||!uuid.test(input.event_id))return reply({error:'Invalid event'},400);
     const event=await db.ownedEvent(user.id,input.event_id);
     if(!event)return reply({error:'Event not found'},404);
-    if(input.action==='admin.history')return reply({event:{id:event.id,title:event.title,status:event.status,starts_at:event.starts_at,timezone:event.timezone},delivery_mode:'mock',schedules:await db.history(event.id,user.id)});
+    if(input.action==='admin.history')return reply({event:{id:event.id,title:event.title,status:event.status,starts_at:event.starts_at,timezone:event.timezone},delivery_mode:await mode(),schedules:await db.history(event.id,user.id)});
     if(input.action==='admin.cancel'){
      if(typeof input.schedule_id!=='string'||!uuid.test(input.schedule_id))return reply({error:'Invalid schedule'},400);
      return await db.cancel(event.id,user.id,input.schedule_id)?reply({ok:true}):reply({error:'Schedule not found'},404);
@@ -58,7 +59,7 @@ export function createNotificationHandler(db,{origins=['http://localhost:8000']}
     const details=scheduleInput(input);if(!details)return reply({error:'Invalid notification settings'},400);
     if(event.status!=='published')return reply({error:'Publish the event first'},409);
     const schedule_id=await db.schedule(event.id,user.id,details);
-    return schedule_id?reply({schedule_id,delivery_mode:'mock'},201):reply({error:'Schedule unavailable or event limit reached'},409);
+    return schedule_id?reply({schedule_id,delivery_mode:await mode()},201):reply({error:'Schedule unavailable or event limit reached'},409);
    }
    if(!guestActions.has(input.action))return reply({error:'Unknown action'},400);
    if(typeof input.token!=='string'||!tokenPattern.test(input.token))return reply({error:'Invalid invitation'},403);
@@ -67,16 +68,16 @@ export function createNotificationHandler(db,{origins=['http://localhost:8000']}
    if(input.action==='guest.verify_contact'||input.action==='guest.unsubscribe'){
     if(Object.keys(input).some(k=>!['action','token'].includes(k)))return reply({error:'Invalid link request'},400);
     const purpose=input.action==='guest.verify_contact'?'verify':'unsubscribe';
-    return await db.consumeContact(hash,purpose)?reply({ok:true,delivery_mode:'mock'}):reply({error:'Link unavailable or expired'},403);
+    return await db.consumeContact(hash,purpose)?reply({ok:true,delivery_mode:await mode()}):reply({error:'Link unavailable or expired'},403);
    }
    if(input.action==='guest.preferences'){
-    const prefs=await db.preferences(hash);return prefs!==null?reply({preferences:prefs,delivery_mode:'mock'}):reply({error:'Invitation unavailable'},403);
+    const prefs=await db.preferences(hash);return prefs!==null?reply({preferences:prefs,delivery_mode:await mode()}):reply({error:'Invitation unavailable'},403);
    }
    if(!channels.includes(input.channel))return reply({error:'Invalid channel'},400);
    if(input.action==='guest.optout')return await db.preference(hash,input.channel,null,false)?reply({ok:true}):reply({error:'Invitation unavailable'},403);
    if(input.consent!==true)return reply({error:'Explicit consent required'},400);
    const dest=normalizeDestination(input.channel,input.destination);if(!dest)return reply({error:'Invalid contact information'},400);
-   return await db.preference(hash,input.channel,dest,true)?reply({ok:true,verification_pending:true,delivery_mode:'mock'}):reply({error:'Preference unavailable or contact suppressed'},403);
+   return await db.preference(hash,input.channel,dest,true)?reply({ok:true,verification_pending:true,delivery_mode:await mode()}):reply({error:'Preference unavailable or contact suppressed'},403);
   }catch{return reply({error:'Unable to process request'},500)}
  };
 }
