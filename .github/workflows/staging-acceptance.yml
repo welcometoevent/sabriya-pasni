@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
       - name: Unit tests
         run: node --test tests/*.test.mjs
       - name: Start disposable Supabase (no hosted project)
