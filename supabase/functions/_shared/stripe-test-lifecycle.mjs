@@ -1,4 +1,4 @@
-// Unregistered service boundary. Explicit gate; no public HTTP routes or live mode.
+// Server-side service boundary. Explicit gate; no live mode.
 // db adapter must use service-only RPCs and return a persisted reservation by ID.
 import {verifyStripeTestEvent,classifyStripeTestEvent} from './stripe-test.mjs';
 const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -36,6 +36,9 @@ export function createStripeTestLifecycle({enabled=false,db,transport,webhookSec
    const kind=classifyStripeTestEvent(event,expected);
    if(kind==='reject')return {status:400,result:'mismatch'};
    if(kind==='ignore'||kind==='pending'||kind==='failed_candidate')return {status:200,result:'pending'};
+   // Exact event replay is safe to acknowledge only after signature and identity validation.
+   const prior=await db.eventResult?.(event.id,id);
+   if(prior&&prior!=='processing')return {status:prior==='rejected'?400:200,result:prior};
    // Never trust the signed snapshot alone. Fetch the latest object in the persisted account.
    const current=await transport.retrieveCheckout(expected.account_id,expected.session_id);
    const verified={...event,data:{object:current}};

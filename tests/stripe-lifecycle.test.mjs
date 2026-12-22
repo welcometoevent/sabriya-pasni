@@ -25,3 +25,9 @@ test('bound open session can be resumed only by scoped capability without new ch
  assert.equal((await lifecycle.checkout(id,'a'.repeat(64))).session_id,session);
  assert.equal(await lifecycle.checkout(id,'b'.repeat(64)),null);assert.deepEqual(calls,[]);
 });
+
+test('verified replay returns durable result without another Stripe lookup',async()=>{
+ const {calls,lifecycle}=setup({db:{eventResult:async(e,i)=>e===event.id&&i===id?'paid':null},transport:{retrieveCheckout:async()=>{throw Error('do not contact provider again')}}});
+ assert.deepEqual(await lifecycle.webhook(...await signed()),{status:200,result:'paid'});assert.deepEqual(calls,[]);
+ const invalid=await signed({...event,account:'acct_Wrong'});assert.equal((await lifecycle.webhook(...invalid)).status,400);
+});

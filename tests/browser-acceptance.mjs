@@ -104,6 +104,7 @@ try{
    return route.fulfill({response,json:{...json,sandbox_available:true}});
   }
   if(d.action==='guest.sandbox_checkout'){
+   assert.equal(await rpc('platform_admit',{p_bucket:'stripe-test:global',p_limit:60}),true);
    receiptCapability=d.order_token;
    reservationId=await rpc('stripe_test_reserve',{p_store_hash:hash(d.token),p_token_hash:hash(d.order_token),p_type:d.type_id,p_quantity:d.quantity,p_expected_price:d.expected_price_cents});
    assert.ok(reservationId);

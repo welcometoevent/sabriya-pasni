@@ -8,10 +8,11 @@ export function localConfig(env){
  if(u.protocol!=='http:'||!['127.0.0.1','localhost'].includes(u.hostname)||u.port!=='54321'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('Only local Supabase on port 54321 is accepted.');
  for(const key of ['WTE_LOCAL_ANON_KEY','WTE_LOCAL_SERVICE_KEY','WTE_NOTIFICATION_WORKER_SECRET'])if(!env[key])throw Error('Missing local configuration: '+key);
  if(env.WTE_NOTIFICATION_WORKER_SECRET.length<32)throw Error('Worker secret must be 32+ characters.');
- return {base:u.origin,anon:env.WTE_LOCAL_ANON_KEY,service:env.WTE_LOCAL_SERVICE_KEY,secret:env.WTE_NOTIFICATION_WORKER_SECRET};
+ if(env.WTE_OPS_SECRET&&(env.WTE_OPS_SECRET.length<32||env.WTE_OPS_SECRET===env.WTE_NOTIFICATION_WORKER_SECRET))throw Error('Independent ops secret must be 32+ characters.');
+ return {base:u.origin,anon:env.WTE_LOCAL_ANON_KEY,service:env.WTE_LOCAL_SERVICE_KEY,secret:env.WTE_NOTIFICATION_WORKER_SECRET,ops:env.WTE_OPS_SECRET};
 }
 export async function runLocal(env=process.env){
- const {base,anon,service,secret}=localConfig(env);
+ const {base,anon,service,secret,ops}=localConfig(env);
  const suffix=randomUUID(),users=[],events=[];
  async function http(path,{method='GET',token=anon,key=anon,body,headers={}}={}){
   assert.ok(path.startsWith('/')&&!path.startsWith('//'));
@@ -28,6 +29,13 @@ export async function runLocal(env=process.env){
  }
  const api=(fn,action,body={},token=anon)=>http('/functions/v1/'+fn,{method:'POST',token,body:{...body,action},headers:{Origin:'http://localhost:8000'}});
  try{
+  // Actual Edge Function and database, not a mock: unauthorized callers cannot see ops metrics.
+  expect(await http('/functions/v1/ops-status',{method:'POST',token:secret}),401,'worker secret cannot access ops');
+  if(ops){
+   const metrics=expect(await http('/functions/v1/ops-status',{method:'POST',token:ops}),200,'operator status');
+   assert.equal(metrics.notifications.mode,'mock');assert.equal(typeof metrics.sandbox.review_required,'number');
+   assert.equal(metrics.account_id,undefined);
+  }else expect(await http('/functions/v1/ops-status',{method:'POST',token:'unconfigured'}),401,'ops disabled without secret');
   const a=await user('a'),b=await user('b');
   const event=expect(await http('/rest/v1/events',{method:'POST',token:a,headers:{Prefer:'return=representation'},body:{title:'Synthetic stage event',slug:'stage-'+suffix,starts_at:new Date(Date.now()+86400000).toISOString()}}),201,'create draft')[0];
   const event_id=event.id;events.push(event_id);assert.equal(event.status,'draft');

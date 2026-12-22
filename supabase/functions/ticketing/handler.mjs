@@ -8,13 +8,13 @@ export function validType(d){
 }
 export function createTicketHandler(db,{origins=['http://localhost:8000'],sandbox=null}={}){
  return async req=>{
-  const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
+  const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(origin&&origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
   const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers});
   if(origin&&!origins.includes(origin))return reply({error:'Origin not allowed'},403);
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return reply({error:'Method not allowed'},405);
-  if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'JSON required'},415);
+  if(!(/^application\/json(?:\s*;|\s*$)/i.test(req.headers.get('content-type')||'')))return reply({error:'JSON required'},415);
   try{
    const reader=req.body?.getReader();if(!reader)return reply({error:'Invalid request'},400);
    const decoder=new TextDecoder();let size=0,raw='';
@@ -23,7 +23,8 @@ export function createTicketHandler(db,{origins=['http://localhost:8000'],sandbo
    if(!d||typeof d!=='object'||Array.isArray(d))return reply({error:'Invalid request'},400);
    if(owners.has(d.action)){
     const auth=req.headers.get('authorization')||'';
-    if(!auth.startsWith('Bearer '))return reply({error:'Sign in required'},401);
+    if(!auth.startsWith('Bearer ')||auth.length>8192)return reply({error:'Sign in required'},401);
+    if(!await db.admit('auth:ticketing',120))return reply({error:'Too many requests'},429);
     const user=await db.authenticate(auth.slice(7));if(!user||!uuid.test(user.id))return reply({error:'Sign in required'},401);
     if(!await db.admit('owner:'+user.id,60))return reply({error:'Too many requests'},429);
     if(typeof d.event_id!=='string'||!uuid.test(d.event_id))return reply({error:'Invalid event'},400);

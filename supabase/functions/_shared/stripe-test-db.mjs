@@ -16,6 +16,10 @@ export function createStripeTestDb(admin){
    if(error)throw Error('Sandbox reservation lookup failed');
    return data?{reservation_id:data.id,account_id:data.account_id,session_id:data.session_id,total_cents:data.total_cents}:null;
   },
+  async eventResult(event,id){
+   const {data,error}=await admin.from('stripe_test_events').select('result').eq('event_id',event).eq('reservation_id',id).maybeSingle();
+   if(error)throw Error('Sandbox event lookup failed');return data?.result??null;
+  },
   reconcile:d=>rpc('stripe_test_reconcile',{p_id:d.reservation_id,p_event:d.event_id,p_account:d.account_id,p_session:d.session_id,p_total:d.total_cents,p_intent:d.payment_intent,p_outcome:d.outcome})
  });
 }

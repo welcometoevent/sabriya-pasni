@@ -29,3 +29,7 @@ verify_jwt = false
 [functions.stripe-test-webhook]
 # Disabled unless explicitly configured; validates raw provider signature.
 verify_jwt = false
+
+[functions.ops-status]
+# Authenticated using a separate high-entropy server-only operator secret.
+verify_jwt = false

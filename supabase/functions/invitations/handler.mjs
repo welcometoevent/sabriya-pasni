@@ -28,14 +28,14 @@ function invitationDetails(input) {
 export function createHandler(db,{origins=['http://localhost:8000']}={}) {
  return async req=>{
   const origin=req.headers.get('origin');
-  const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
+  const headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(origin&&origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
   const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers});
   if(origin&&!origins.includes(origin))return reply({error:'Origin not allowed'},403);
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return reply({error:'Method not allowed'},405);
   try {
-   if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'JSON required'},415);
+   if(!(/^application\/json(?:\s*;|\s*$)/i.test(req.headers.get('content-type')||'')))return reply({error:'JSON required'},415);
    const reader=req.body?.getReader(); if(!reader)return reply({error:'Invalid request'},400);
    const decoder=new TextDecoder();let raw='',size=0;
    for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();return reply({error:'Request too large'},413)}raw+=decoder.decode(value,{stream:true})}
@@ -45,7 +45,8 @@ export function createHandler(db,{origins=['http://localhost:8000']}={}) {
    const {action,event_id}=input;
    if(ownerActions.has(action)){
     const auth=req.headers.get('authorization')||'';
-    if(!auth.startsWith('Bearer '))return reply({error:'Sign in required'},401);
+    if(!auth.startsWith('Bearer ')||auth.length>8192)return reply({error:'Sign in required'},401);
+    if(!await db.admit('auth:invitations',120))return reply({error:'Too many requests'},429);
     const user=await db.authenticate(auth.slice(7));
     if(!user||!uuid.test(user.id))return reply({error:'Sign in required'},401);
     if(!await db.admit('owner:'+user.id,60))return reply({error:'Too many requests'},429);
