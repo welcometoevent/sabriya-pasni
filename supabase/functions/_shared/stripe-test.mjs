@@ -24,6 +24,7 @@ export function buildStripeTestCheckout(quote,{successUrl,cancelUrl}){
   'line_items[0][quantity]':String(quote.quantity),success_url:successUrl,cancel_url:cancelUrl,
   client_reference_id:quote.reservation_id,'metadata[reservation_id]':quote.reservation_id
  });
+ if(quote.expires_at!==undefined){if(!Number.isSafeInteger(quote.expires_at)||quote.expires_at<1)throw Error('Invalid reservation expiry');params.set('expires_at',String(quote.expires_at));}
  if(quote.fee_cents>0)params.set('payment_intent_data[application_fee_amount]',String(quote.fee_cents));
  return params;
 }
@@ -36,6 +37,13 @@ export function createStripeTestTransport({enabled=false,secretKey,successUrl,ca
   const data=await response.json(),url=new URL(data.url);
   if(data.livemode!==false||!sessionPattern.test(data.id)||url.origin!=='https://checkout.stripe.com'||url.username||url.password)throw Error('Untrusted checkout response');
   return {session_id:data.id,url:url.href,mode:'test'};
+ },async retrieveCheckout(account,session){
+  if(!accountPattern.test(account)||!sessionPattern.test(session))throw Error('Invalid sandbox identifiers');
+  const response=await fetcher('https://api.stripe.com/v1/checkout/sessions/'+encodeURIComponent(session),{method:'GET',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':account},signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Stripe sandbox lookup failed');
+  const data=await response.json();
+  if(data?.livemode!==false||data.id!==session||data.object!=='checkout.session')throw Error('Untrusted sandbox lookup');
+  return data;
  }});
 }
 const hex=bytes=>Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
