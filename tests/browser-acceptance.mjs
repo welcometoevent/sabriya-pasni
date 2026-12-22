@@ -1,0 +1,65 @@
+// Real Chromium customer journey; run only against isolated local CI stack.
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright';
+import {localConfig} from './local-integration.mjs';
+const {base,anon,service,secret}=localConfig(process.env);
+const origin='http://localhost:8000',suffix=randomUUID();
+async function http(path,{token=service,key=service,method='POST',body}={}){
+ const r=await fetch(base+path,{method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ assert.ok(r.ok,'Local API operation failed: '+r.status);return r.status===204?null:await r.json();
+}
+async function createUser(name){
+ const email=name+'-'+suffix+'@example.invalid',password=randomUUID()+'!Aa9';
+ await http('/auth/v1/admin/users',{body:{email,password,email_confirm:true}});return {email,password};
+}
+const a=await createUser('browser-a'),b=await createUser('browser-b');
+const browser=await chromium.launch({headless:true});
+const context=await browser.newContext({viewport:{width:1440,height:900},timezoneId:'UTC'});
+const guestContext=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC'});
+const foreignContext=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC'});
+const owner=await context.newPage(),guest=await guestContext.newPage(),foreign=await foreignContext.newPage();
+for(const p of [owner,guest,foreign])p.setDefaultTimeout(20000);
+async function visible(page,selector){await page.locator(selector).waitFor({state:'visible'})}
+async function contains(page,selector,word){await page.locator(selector).filter({hasText:word}).waitFor({state:'visible'})}
+async function noOverflow(page){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Unexpected page horizontal overflow')}
+async function signIn(page,user){await page.goto(origin+'/app/');await page.locator('#email').fill(user.email);await page.locator('#password').fill(user.password);await page.locator('#login').click();await visible(page,'#dashboard')}
+try{
+ await signIn(owner,a);await owner.locator('#toggleCreate').click();
+ await owner.locator('#title').fill('Synthetic browser event '+suffix.slice(0,8));
+ await owner.locator('#date').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,16));
+ await owner.locator('#venue').fill('Synthetic venue');
+ await owner.locator('#save').click();await visible(owner,'#events article');
+ await owner.locator('#events article').getByRole('button',{name:'Publish',exact:true}).click();
+ await owner.locator('#events article').getByRole('button',{name:'Unpublish',exact:true}).waitFor();
+ const editorUrl=await owner.locator('#events article').getByText('Edit event & invitation').getAttribute('href');
+ const editUrl=new URL(editorUrl,owner.url()).href;
+ const inviteUrl=new URL(await owner.locator('#events article').getByText('Manage invitations').getAttribute('href'),owner.url()).href;
+ const noticeUrl=new URL(await owner.locator('#events article').getByText('Notifications').getAttribute('href'),owner.url()).href;
+ await owner.goto(editUrl);await visible(owner,'#workspace');
+ for(const template of ['classic','summit','garden','celebration','midnight']){
+  await owner.locator('[data-id="'+template+'"]').click();
+  await visible(owner,'#preview .template-'+template);
+ }
+ await owner.locator('#access').selectOption('shared_link');await owner.locator('#save').click();await contains(owner,'#notice','Event saved');
+ await owner.locator('#mobile').click();await noOverflow(owner);
+ await owner.goto(inviteUrl);await visible(owner,'#studio');await owner.locator('#household').fill('Synthetic household');await owner.locator('#maxGuests').fill('2');await owner.locator('#createBtn').click();await visible(owner,'#created');
+ const personal=await owner.locator('#newLink').textContent();assert.ok(personal.startsWith(origin+'/invite/#'));
+ await guest.goto(personal);await visible(guest,'#content');await noOverflow(guest);
+ await guest.locator('#name').fill('Synthetic guest');await guest.locator('input[name="attending"][value="yes"]').check();await guest.locator('#count').fill('2');await guest.locator('#submit').click();await contains(guest,'#status','RSVP has been saved');
+ await guest.locator('#notificationPreferences').click();await visible(guest,'#workspace');
+ await guest.locator('#emailAddress').fill('browser-guest@example.invalid');await guest.locator('#emailConsent').check();await guest.locator('#emailForm button').click();await contains(guest,'#emailState','Opted in');
+ await guest.locator('#smsAddress').fill('+12025550123');await guest.locator('#smsConsent').check();await guest.locator('#smsForm button').click();await contains(guest,'#smsState','Opted in');
+ await noOverflow(guest);
+ await owner.goto(noticeUrl);await visible(owner,'#workspace');
+ await owner.locator('#kind').selectOption('event_reminder');await owner.locator('#audience').selectOption('confirmed');await owner.locator('input[value="email"]').check();await owner.locator('input[value="sms"]').check();await owner.locator('#queue').click();await contains(owner,'#status','queued');await owner.locator('#history .record').first().waitFor();
+ await http('/functions/v1/notification-worker',{token:secret,key:anon});
+ await owner.locator('#refresh').click();await owner.locator('#history .record').filter({hasText:'simulated: 1'}).first().waitFor();
+ assert.equal(await owner.locator('#history .record').filter({hasText:'simulated: 1'}).count(),2);
+ await guest.locator('#smsOff').click();await contains(guest,'#smsState','Not opted in');
+ await signIn(foreign,b);await contains(foreign,'#listMsg','No events yet');await noOverflow(foreign);
+ await foreign.goto(inviteUrl);await contains(foreign,'#listMessage','Event not found');assert.equal(await foreign.locator('#rows tr').count(),0);
+ await owner.setViewportSize({width:390,height:844});await owner.goto(inviteUrl);await visible(owner,'#studio');await noOverflow(owner);
+ await owner.goto(editUrl);await visible(owner,'#workspace');await noOverflow(owner);
+ console.log('Browser acceptance passed: real login, event creation/publication, 5 template previews, RSVP, dual-channel consent, mock reminders, opt-out, two-account isolation, desktop/mobile widths.');
+}finally{await browser.close()}
