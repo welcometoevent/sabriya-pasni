@@ -1,0 +1,84 @@
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const tokenPattern = /^[a-f0-9]{64}$/;
+const ownerActions = new Set(['admin.list','admin.create','admin.revoke']);
+const guestActions = new Set(['guest.view','guest.rsvp']);
+export async function hashToken(token) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))), x=>x.toString(16).padStart(2,'0')).join('');
+}
+export function newToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+}
+const cleanName = value => typeof value==='string' ? value.trim().replace(/\s+/g,' ') : '';
+export function validRsvp(input) {
+  const guest_name=cleanName(input.guest_name);
+  const {attending,guest_count}=input;
+  return guest_name.length>=1&&guest_name.length<=120&&typeof attending==='boolean'&&Number.isInteger(guest_count)&&guest_count>=0&&guest_count<=30&&(attending?guest_count>=1:guest_count===0)
+    ? {guest_name,attending,guest_count}:null;
+}
+function invitationDetails(input) {
+  const household_name=cleanName(input.household_name);
+  const email=typeof input.email==='string'?input.email.trim():null;
+  const phone=typeof input.phone==='string'?input.phone.trim():null;
+  const max_guests=input.max_guests;
+  if(!household_name||household_name.length>120||!Number.isInteger(max_guests)||max_guests<1||max_guests>30||
+    (email&&(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))||
+    (phone&&!/^\+[1-9]\d{7,14}$/.test(phone)))return null;
+  return {household_name,email:email||null,phone:phone||null,max_guests};
+}
+export function createHandler(db,{origins=['http://localhost:8000']}={}) {
+ return async req=>{
+  const origin=req.headers.get('origin');
+  const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
+  if(origin&&origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
+  const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers});
+  if(origin&&!origins.includes(origin))return reply({error:'Origin not allowed'},403);
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
+  if(req.method!=='POST')return reply({error:'Method not allowed'},405);
+  try {
+   if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'JSON required'},415);
+   const reader=req.body?.getReader(); if(!reader)return reply({error:'Invalid request'},400);
+   const decoder=new TextDecoder();let raw='',size=0;
+   for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();return reply({error:'Request too large'},413)}raw+=decoder.decode(value,{stream:true})}
+   raw+=decoder.decode();
+   let input;try{input=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
+   if(!input||typeof input!=='object'||Array.isArray(input))return reply({error:'Invalid request'},400);
+   const {action,event_id}=input;
+   if(ownerActions.has(action)){
+    const auth=req.headers.get('authorization')||'';
+    if(!auth.startsWith('Bearer '))return reply({error:'Sign in required'},401);
+    const user=await db.authenticate(auth.slice(7));
+    if(!user||!uuid.test(user.id))return reply({error:'Sign in required'},401);
+    if(!await db.admit('owner:'+user.id,60))return reply({error:'Too many requests'},429);
+    if(typeof event_id!=='string'||!uuid.test(event_id))return reply({error:'Invalid event'},400);
+    const event=await db.ownedEvent(user.id,event_id);
+    if(!event)return reply({error:'Event not found'},404);
+    if(action==='admin.list')return reply({event:{id:event.id,title:event.title,status:event.status},invitations:await db.list(event.id)});
+    if(action==='admin.revoke'){
+     if(typeof input.invitation_id!=='string'||!uuid.test(input.invitation_id))return reply({error:'Invalid invitation'},400);
+     return await db.revoke(event.id,input.invitation_id)?reply({ok:true}):reply({error:'Invitation not found'},404);
+    }
+    const details=invitationDetails(input);
+    if(!details)return reply({error:'Invalid invitation details (use international phone format)'},400);
+    if(event.status!=='published')return reply({error:'Publish the event first'},409);
+    const token=newToken();
+    const expires_at=new Date(Math.max(Date.now(),Date.parse(event.starts_at))+7*86400000).toISOString();
+    const id=await db.create(event.id,{...details,token_hash:await hashToken(token),expires_at});
+    return reply({id,token,expires_at},201);
+   }
+   if(!guestActions.has(action))return reply({error:'Unknown action'},400);
+   if(typeof input.token!=='string'||!tokenPattern.test(input.token))return reply({error:'Invalid invitation'},403);
+   const hash=await hashToken(input.token);
+   if(!await db.admit('guest:'+hash,20))return reply({error:'Too many requests'},429);
+   if(action==='guest.view'){
+    const info=await db.guestView(hash);
+    return info?reply(info):reply({error:'Invitation unavailable'},403);
+   }
+   const details=validRsvp(input);
+   if(!details)return reply({error:'Please check your RSVP'},400);
+   return await db.rsvp(hash,details)?reply({ok:true}):reply({error:'Invitation unavailable or guest limit exceeded'},403);
+  }catch{
+   // Never log tokens, contact details, request bodies or provider errors.
+   return reply({error:'Unable to process request'},500);
+  }
+ };
+}

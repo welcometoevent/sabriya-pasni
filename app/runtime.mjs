@@ -1,0 +1,37 @@
+import config from './config.mjs';
+export const el=id=>document.getElementById(id);
+export function endpoint(){
+ if(!config.url||!config.publishableKey)throw Error('Staging configuration required. The commercial portal is not activated.');
+ const url=new URL(config.url);
+ if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw Error('Invalid backend URL.');
+ if(!config.publishableKey.startsWith('sb_publishable_')){
+  let role;
+  try{const payload=config.publishableKey.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');role=JSON.parse(atob(payload)).role}catch{}
+  if(role!=='anon')throw Error('A publishable or legacy anon key is required.');
+ }
+ return url.origin;
+}
+export async function connect(){
+ const base=endpoint();
+ const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
+ return createClient(base,config.publishableKey);
+}
+export async function request(action,data={},session=null){
+ const headers={'Content-Type':'application/json','apikey':config.publishableKey};
+ if(session)headers.Authorization='Bearer '+session.access_token;
+ const response=await fetch(endpoint()+'/functions/v1/invitations',{method:'POST',headers,body:JSON.stringify({...data,action}),cache:'no-store',referrerPolicy:'no-referrer'});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(result.error||'Request failed.');
+ return result;
+}
+export function csvCell(value){
+ let str=String(value??'');
+ if(/^[\s\u0000-\u001f]*[=+@-]/.test(str)||/^[\t\r\n]/.test(str))str="'"+str;
+ return '"'+str.replace(/"/g,'""')+'"';
+}
+export function inviteLink(token,origin=location.origin){
+ return new URL('/invite/#'+token,origin).href;
+}
+export function dateLabel(date,timezone='UTC'){
+ try{return new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:timezone})}catch{return new Date(date).toISOString()}
+}
