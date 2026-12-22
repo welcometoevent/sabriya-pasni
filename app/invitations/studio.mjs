@@ -77,7 +77,7 @@ async function init(){
  el('revokeShared').onclick=async()=>{if(!confirm('Disable the event shared link? Existing personal RSVP links will remain valid.'))return;el('makeShared').disabled=true;el('revokeShared').disabled=true;try{await call('admin.unshare');sharedLink='';el('sharedUrl').textContent='';el('sharedResult').classList.add('hidden');msg('sharedMessage','Shared link revoked.')}catch(e){msg('sharedMessage',e.message)}finally{el('makeShared').disabled=false;el('revokeShared').disabled=false}};
  el('copyShared').onclick=async()=>{if(sharedLink)try{await navigator.clipboard.writeText(sharedLink);msg('sharedMessage','Link copied.')}catch{msg('sharedMessage','Select and copy the link manually.')}};
  el('whatsappShared').onclick=()=>{if(sharedLink)location.href='https://wa.me/?text='+encodeURIComponent('Invitation: '+eventTitle+' '+sharedLink)};
- el('refresh').onclick=()=>load();el('moreGuests').onclick=()=>load(true);el('search').oninput=render;
+ el('signIn').disabled=false;el('refresh').onclick=()=>load();el('moreGuests').onclick=()=>load(true);el('search').oninput=render;
  el('export').onclick=()=>{const rows=[['Household','Email','Phone','Source','Status','Attendees','Created'],...items.map(i=>[i.household_name,i.email,i.phone,i.source||'household',statusOf(i),responseOf(i)?.guest_count??0,i.created_at])];
  const u=URL.createObjectURL(new Blob([rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='invitations.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 }

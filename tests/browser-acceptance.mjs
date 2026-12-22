@@ -23,9 +23,9 @@ for(const p of [owner,guest,foreign])p.setDefaultTimeout(20000);
 async function visible(page,selector){await page.locator(selector).waitFor({state:'visible'})}
 async function contains(page,selector,word){await page.locator(selector).filter({hasText:word}).waitFor({state:'visible'})}
 async function noOverflow(page){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Unexpected page horizontal overflow')}
-async function signIn(page,user){await page.goto(origin+'/app/');await page.locator('#email').fill(user.email);await page.locator('#password').fill(user.password);await page.locator('#login').click();await visible(page,'#dashboard')}
+async function signIn(page,user){await page.goto(origin+'/app/');try{await page.locator('#login:not([disabled])').waitFor({state:'visible'});await page.locator('#email').fill(user.email);await page.locator('#password').fill(user.password);await page.locator('#login').click();await visible(page,'#dashboard')}catch(e){console.error('Login UI diagnostics:',await page.locator('#configuration').textContent(),await page.locator('#authMsg').textContent());throw e}}
 try{
- await signIn(owner,a);await owner.locator('#toggleCreate').click();
+ await signIn(owner,a);console.log('Owner sign-in passed');await owner.locator('#toggleCreate').click();
  await owner.locator('#title').fill('Synthetic browser event '+suffix.slice(0,8));
  await owner.locator('#date').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,16));
  await owner.locator('#venue').fill('Synthetic venue');
@@ -36,7 +36,7 @@ try{
  const editUrl=new URL(editorUrl,owner.url()).href;
  const inviteUrl=new URL(await owner.locator('#events article').getByText('Manage invitations').getAttribute('href'),owner.url()).href;
  const noticeUrl=new URL(await owner.locator('#events article').getByText('Notifications').getAttribute('href'),owner.url()).href;
- await owner.goto(editUrl);await visible(owner,'#workspace');
+ console.log('Event creation and publication passed');await owner.goto(editUrl);await visible(owner,'#workspace');
  for(const template of ['classic','summit','garden','celebration','midnight']){
   await owner.locator('[data-id="'+template+'"]').click();
   await visible(owner,'#preview .template-'+template);
@@ -45,13 +45,13 @@ try{
  await owner.locator('#mobile').click();await noOverflow(owner);
  await owner.goto(inviteUrl);await visible(owner,'#studio');await owner.locator('#household').fill('Synthetic household');await owner.locator('#maxGuests').fill('2');await owner.locator('#createBtn').click();await visible(owner,'#created');
  const personal=await owner.locator('#newLink').textContent();assert.ok(personal.startsWith(origin+'/invite/#'));
- await guest.goto(personal);await visible(guest,'#content');await noOverflow(guest);
+ console.log('Invitation creation passed');await guest.goto(personal);await visible(guest,'#content');await noOverflow(guest);
  await guest.locator('#name').fill('Synthetic guest');await guest.locator('input[name="attending"][value="yes"]').check();await guest.locator('#count').fill('2');await guest.locator('#submit').click();await contains(guest,'#status','RSVP has been saved');
- await guest.locator('#notificationPreferences').click();await visible(guest,'#workspace');
+ console.log('Mobile guest RSVP passed');await guest.locator('#notificationPreferences').click();await visible(guest,'#workspace');
  await guest.locator('#emailAddress').fill('browser-guest@example.invalid');await guest.locator('#emailConsent').check();await guest.locator('#emailForm button').click();await contains(guest,'#emailState','Opted in');
  await guest.locator('#smsAddress').fill('+12025550123');await guest.locator('#smsConsent').check();await guest.locator('#smsForm button').click();await contains(guest,'#smsState','Opted in');
  await noOverflow(guest);
- await owner.goto(noticeUrl);await visible(owner,'#workspace');
+ console.log('Dual-channel consent passed');await owner.goto(noticeUrl);await visible(owner,'#workspace');
  await owner.locator('#kind').selectOption('event_reminder');await owner.locator('#audience').selectOption('confirmed');await owner.locator('input[value="email"]').check();await owner.locator('input[value="sms"]').check();await owner.locator('#queue').click();await contains(owner,'#status','queued');await owner.locator('#history .record').first().waitFor();
  await http('/functions/v1/notification-worker',{token:secret,key:anon});
  await owner.locator('#refresh').click();await owner.locator('#history .record').filter({hasText:'simulated: 1'}).first().waitFor();

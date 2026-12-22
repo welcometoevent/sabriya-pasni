@@ -72,6 +72,6 @@ async function init(){
   if(error)throw Error('Could not create event. Check the details and try another URL name.');
   el('eventForm').reset();el('slug').dataset.edited='';msg('createMsg','Draft event created.');await refresh()
  }catch(err){msg('createMsg',err.message,true)}finally{el('save').disabled=false}};
- const {data:{user:current}}=await db.auth.getUser();if(recovering||location.hash.includes('type=recovery'))return;user=current;view();if(user)await refresh()
+ const {data:{user:current}}=await db.auth.getUser();if(recovering||location.hash.includes('type=recovery'))return;user=current;view();buttons().forEach(x=>x.disabled=false);if(user)await refresh()
 }
 init().catch(()=>msg('authMsg','Unable to initialize organizer portal.',true));
