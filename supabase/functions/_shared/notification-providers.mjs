@@ -24,7 +24,7 @@ export function createResendAdapter(config,fetcher=fetch){
  if(config?.liveEnabled!==true||!config.apiKey||!config.from)throw Error('Live email adapter disabled or unconfigured');
  return {async send({destination,message,idempotencyKey}){
   if(!idempotencyKey||!destination||!message?.text)throw Error('Invalid email request');
-  const r=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify({from:config.from,to:[destination],subject:message.subject,text:message.text}),signal:AbortSignal.timeout(10000)});
+  const r=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+config.apiKey,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify({from:config.from,to:[destination],subject:message.subject,text:message.text}),redirect:'error',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('Email provider rejected request ('+r.status+')');
   const data=await r.json();if(typeof data.id!=='string')throw Error('Email provider response ambiguous');
   return {status:'accepted',provider:'resend',id:data.id};
@@ -35,7 +35,8 @@ export function createTwilioAdapter(config,fetcher=fetch){
  return {async send({destination,message}){
   if(!/^\+[1-9]\d{7,14}$/.test(destination||'')||!message?.sms)throw Error('Invalid SMS request');
   const data=new URLSearchParams({To:destination,MessagingServiceSid:config.messagingServiceSid,Body:message.sms});
-  const r=await fetcher('https://api.twilio.com/2010-04-01/Accounts/'+config.accountSid+'/Messages.json',{method:'POST',headers:{Authorization:'Basic '+btoa(config.accountSid+':'+config.authToken),'Content-Type':'application/x-www-form-urlencoded'},body:data,signal:AbortSignal.timeout(10000)});
+  if(config.statusCallback)data.set('StatusCallback',config.statusCallback);
+  const r=await fetcher('https://api.twilio.com/2010-04-01/Accounts/'+config.accountSid+'/Messages.json',{method:'POST',headers:{Authorization:'Basic '+btoa(config.accountSid+':'+config.authToken),'Content-Type':'application/x-www-form-urlencoded'},body:data,redirect:'error',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('SMS provider rejected request ('+r.status+')');
   const result=await r.json();if(typeof result.sid!=='string')throw Error('SMS provider response ambiguous');
   return {status:'accepted',provider:'twilio',id:result.sid};

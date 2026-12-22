@@ -21,7 +21,7 @@ for(const [name,factory,action] of [['invitations',createHandler,'admin.list'],[
   assert.equal((await handler(req({action:'unknown'},{'Content-Type':'Application/JSON; charset=utf-8'}))).status,400);
  });
 }
-const snapshot={observed_at:'2026-12-22T10:00:00Z',notifications:{due_schedules:2,due_jobs:3,stale_leases:0,failed_jobs:1,guest_email:'private@example.invalid'},sandbox:{held:1,ambiguous_creates:2,overdue_sessions:1,review_required:3,account_id:'acct_Private'},admission:{window_start:'2026-12-22T10:00:00Z',guest_owner_requests:3,sandbox_requests:2,token_hash:'secret'}};
+const snapshot={observed_at:'2026-12-22T10:00:00Z',notifications:{provider_accepted:0,provider_delivered:0,provider_review:0,estimated_cost_micros_today:0,due_schedules:2,due_jobs:3,stale_leases:0,failed_jobs:1,guest_email:'private@example.invalid'},sandbox:{held:1,ambiguous_creates:2,overdue_sessions:1,review_required:3,account_id:'acct_Private'},admission:{window_start:'2026-12-22T10:00:00Z',guest_owner_requests:3,sandbox_requests:2,token_hash:'secret'}};
 test('ops status requires independent secret, returns only aggregate allowlist',async()=>{
  let calls=0;const db={snapshot:async()=>{calls++;return snapshot}};
  for(const settings of [{},{secret:'short'},{secret,workerSecret:secret}])assert.equal((await createOpsStatusHandler(db,settings)(req({},{authorization:'Bearer '+secret}))).status,401);

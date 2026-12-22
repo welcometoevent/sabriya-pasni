@@ -12,7 +12,7 @@ export function createOpsStatusHandler(db,{secret,workerSecret}={}){
    // Explicit allowlist: never forward arbitrary database rows.
    const count=(obj,key)=>{const value=obj[key];if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid count');return value};
    const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,count(obj,k)]));
-   return reply({observed_at:snapshot.observed_at,notifications:{mode:'mock',...pick(snapshot.notifications,['due_schedules','due_jobs','stale_leases','failed_jobs'])},sandbox:pick(snapshot.sandbox,['held','ambiguous_creates','overdue_sessions','review_required']),admission:{window_start:snapshot.admission.window_start,...pick(snapshot.admission,['guest_owner_requests','sandbox_requests'])}});
+   return reply({observed_at:snapshot.observed_at,notifications:{mode:snapshot.notifications.mode==='allowlisted-staging'?'allowlisted-staging':'mock',...pick(snapshot.notifications,['due_schedules','due_jobs','stale_leases','failed_jobs']),...pick(snapshot.notifications,['provider_accepted','provider_delivered','provider_review','estimated_cost_micros_today'])},sandbox:pick(snapshot.sandbox,['held','ambiguous_creates','overdue_sessions','review_required']),admission:{window_start:snapshot.admission.window_start,...pick(snapshot.admission,['guest_owner_requests','sandbox_requests'])}});
   }catch{return reply({error:'Unable to retrieve operational status'},503)}
  };
 }

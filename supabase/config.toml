@@ -37,3 +37,7 @@ verify_jwt = false
 [functions.notice-provider-webhook]
 # Independently gated signed callback endpoint. No sending is enabled.
 verify_jwt = false
+
+[functions.notice-staging-dispatch]
+# Separate staging secret and explicit environment/database/recipient gates.
+verify_jwt = false
