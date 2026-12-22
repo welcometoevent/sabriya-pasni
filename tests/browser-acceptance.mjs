@@ -39,7 +39,7 @@ try{
  console.log('Event creation and publication passed');await owner.goto(editUrl);await visible(owner,'#workspace');
  for(const template of ['classic','summit','garden','celebration','midnight']){
   await owner.locator('[data-id="'+template+'"]').click();
-  await visible(owner,'#preview .template-'+template);
+  await visible(owner,'#preview.template-'+template);
  }
  await owner.locator('#access').selectOption('shared_link');await owner.locator('#save').click();await contains(owner,'#notice','Event saved');
  await owner.locator('#mobile').click();await noOverflow(owner);
