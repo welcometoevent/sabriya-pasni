@@ -13,3 +13,11 @@ additional_redirect_urls = ["http://localhost:8000/app/"]
 # Public guest tokens are not JWTs. The handler validates guest tokens and
 # independently verifies organizer access tokens using Supabase Auth.
 verify_jwt = false
+
+[functions.notifications]
+# Owner JWT is explicitly validated; guest preference actions use capability tokens.
+verify_jwt = false
+
+[functions.notification-worker]
+# Server-only worker checks an independently configured high entropy bearer secret.
+verify_jwt = false

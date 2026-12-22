@@ -26,7 +26,8 @@ async function initialize(){
  db=await connect();const auth=await db.auth.getUser();if(!auth.data.user)throw Error('Sign in from My events first.');user=auth.data.user;
  const result=await db.from('events').select('id,title,venue,description,starts_at,timezone,status,access_mode,template_id,accent_color,font_key,cover_path,shared_max_guests').eq('id',id).eq('owner_id',user.id).maybeSingle();
  if(result.error||!result.data)throw Error('Event not found or unavailable.');event=result.data;
- if(event.status==='archived')throw Error('This event is archived.');
+ if(['archived','cancelled'].includes(event.status))throw Error('This event is no longer active.');
+ el('cancelEvent').hidden=event.status!=='published';
  const d=designOf(event);selected=d.template_id;
  for(const key of ['title','venue','description','timezone'])el(key).value=event[key]||'';
  el('date').value=localField(event.starts_at,event.timezone);el('accent').value=d.accent_color;el('font').value=d.font_key;el('access').value=event.access_mode;el('limit').value=event.shared_max_guests;
@@ -45,7 +46,7 @@ el('photo').onchange=async()=>{
 el('removePhoto').onclick=()=>{photoVersion++;photoChecking=false;photoClear();el('save').disabled=saving;remove=true;preview()};
 for(const mode of ['desktop','mobile'])el(mode).onclick=()=>{el('previewWidth').classList.toggle('mobile',mode==='mobile');el('desktop').setAttribute('aria-pressed',String(mode==='desktop'));el('mobile').setAttribute('aria-pressed',String(mode==='mobile'))};
 el('editor').onsubmit=async e=>{
- e.preventDefault();if(saving||photoChecking||!event)return;saving=true;el('save').disabled=true;el('archive').disabled=true;
+ e.preventDefault();if(saving||photoChecking||!event)return;saving=true;el('save').disabled=true;el('archive').disabled=true;el('cancelEvent').disabled=true;
  let newlyUploaded=null;
  try{
   const values=fields();if(!values.title)throw Error('Enter an event title.');
@@ -54,7 +55,7 @@ el('editor').onsubmit=async e=>{
    const upload=await db.storage.from('event-covers').upload(newlyUploaded,file,{contentType:file.type,upsert:false});
    if(upload.error)throw Error('Cover upload failed. Try again.');values.cover_path=newlyUploaded;
   }else if(remove)values.cover_path=null;
-  const {data,error}=await db.from('events').update(values).eq('id',id).eq('owner_id',user.id).neq('status','archived').select('id,cover_path').maybeSingle();
+  const {data,error}=await db.from('events').update(values).eq('id',id).eq('owner_id',user.id).in('status',['draft','published']).select('id,cover_path').maybeSingle();
   if(error||!data)throw Error('Unable to save event. Reopen the editor and verify your changes before retrying.');
   // Do not delete a prior object automatically: another editor may still need it.
   // Orphaned/private media cleanup is a separate retention task.
@@ -63,11 +64,16 @@ el('editor').onsubmit=async e=>{
   if(newlyUploaded){const signed=await db.storage.from('event-covers').createSignedUrl(newlyUploaded,600);existingImage=signed.error?null:signed.data.signedUrl}
   photoClear();preview();notice('Event saved.');
  }catch(e){notice(e.message+(newlyUploaded?' Uploaded media may remain private until cleanup.':''),true)}
- finally{saving=false;el('save').disabled=false;el('archive').disabled=false}
+ finally{saving=false;el('save').disabled=false;el('archive').disabled=false;el('cancelEvent').disabled=false}
 };
 el('archive').onclick=async()=>{
  if(saving||!event||!confirm('Archive this event? Guests will no longer be able to access it.'))return;
- saving=true;el('save').disabled=true;el('archive').disabled=true;
- try{const {data,error}=await db.from('events').update({status:'archived'}).eq('id',id).eq('owner_id',user.id).select('id').maybeSingle();if(error||!data)throw Error('Could not archive event.');location.href='../'}catch(e){notice(e.message,true);saving=false;el('save').disabled=false;el('archive').disabled=false}
+ saving=true;el('save').disabled=true;el('archive').disabled=true;el('cancelEvent').disabled=true;
+ try{const {data,error}=await db.from('events').update({status:'archived'}).eq('id',id).eq('owner_id',user.id).eq('status',event.status).select('id').maybeSingle();if(error||!data)throw Error('Could not archive event.');location.href='../'}catch(e){notice(e.message,true);saving=false;el('save').disabled=false;el('archive').disabled=false;el('cancelEvent').disabled=false}
+};
+el('cancelEvent').onclick=async()=>{
+ if(saving||event?.status!=='published'||!confirm('Cancel this event? Guest access will stop and opted-in guests will be queued for simulated cancellation notices. No real messages will be sent.'))return;
+ saving=true;el('save').disabled=true;el('archive').disabled=true;el('cancelEvent').disabled=true;
+ try{const {data,error}=await db.from('events').update({status:'cancelled'}).eq('id',id).eq('owner_id',user.id).eq('status','published').select('id').maybeSingle();if(error||!data)throw Error('Could not cancel event.');location.href='../'}catch(e){notice(e.message,true);saving=false;el('save').disabled=false;el('archive').disabled=false;el('cancelEvent').disabled=false}
 };
 initialize();

@@ -12,7 +12,9 @@ async function prepareResponse(){
  if(!responseToken){responseToken=newCapability();try{sessionStorage.setItem(storageKey,responseToken)}catch{}}
  return responseToken;
 }
+function preferencesLink(){if(invitation&&!invitation.shared){el("notificationPreferences").href="/preferences/#"+invitation.token;el("notificationPreferences").hidden=false}}
 async function start(){
+ preferencesLink();
  try{
  if(!invitation)throw Error('Open the link from your host.');
  const data=await request(invitation.shared?'shared.view':'guest.view',{token:invitation.token});
@@ -29,7 +31,7 @@ el('form').onsubmit=async e=>{e.preventDefault();if(!loaded)return;el('submit').
  if(invitation.shared){
   const response_token=await prepareResponse();await request('shared.rsvp',{...details,response_token});
   const personal=inviteLink(response_token);history.replaceState(null,'',personal);
-  invitation={shared:false,token:response_token};
+  invitation={shared:false,token:response_token};preferencesLink();
   try{if(storageKey)sessionStorage.removeItem(storageKey)}catch{}
   el('responseUrl').href=personal;el('responseUrl').textContent='Open my private response link';el('personalLink').hidden=false;
  }else await request('guest.rsvp',details);

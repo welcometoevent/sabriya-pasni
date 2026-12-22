@@ -23,13 +23,13 @@ async function refresh(){
   const link=document.createElement('a');link.textContent='Manage invitations';link.href='./invitations/?event='+encodeURIComponent(ev.id);
   const publish=document.createElement('button');publish.className='secondary';publish.style.marginTop='12px';
   publish.textContent=ev.status==='published'?'Unpublish':'Publish';
-  publish.disabled=ev.status==='archived';
+  publish.disabled=['archived','cancelled'].includes(ev.status);
   publish.onclick=async()=>{publish.disabled=true;try{
-   const {data:changed,error}=await db.from('events').update({status:ev.status==='published'?'draft':'published'}).eq('id',ev.id).eq('owner_id',owner).select('id').maybeSingle();
+   const {data:changed,error}=await db.from('events').update({status:ev.status==='published'?'draft':'published'}).eq('id',ev.id).eq('owner_id',owner).eq('status',ev.status).select('id').maybeSingle();
    if(error||!changed)throw Error('Unable to change status.');
    await refresh()
   }catch(e){msg('listMsg',e.message,true);publish.disabled=false}};
-  const edit=document.createElement('a');edit.href='./editor/?event='+encodeURIComponent(ev.id);edit.textContent='Edit event & invitation';if(ev.status==='archived')edit.hidden=true;card.append(state,heading,info,edit,document.createElement('br'),link,document.createElement('br'),publish);box.append(card);
+  const edit=document.createElement('a');edit.href='./editor/?event='+encodeURIComponent(ev.id);edit.textContent='Edit event & invitation';if(['archived','cancelled'].includes(ev.status))edit.hidden=true;const notices=document.createElement('a');notices.href='./notifications/?event='+encodeURIComponent(ev.id);notices.textContent='Notifications';card.append(state,heading,info,edit,document.createElement('br'),link,document.createElement('br'),notices,document.createElement('br'),publish);box.append(card);
  }
  msg('listMsg',data.length?data.length+' event(s)':'No events yet. Create your first one!');
 }

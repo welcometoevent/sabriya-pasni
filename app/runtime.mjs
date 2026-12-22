@@ -16,10 +16,12 @@ export async function connect(){
  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
  return createClient(base,config.publishableKey);
 }
-export async function request(action,data={},session=null){
+export const request=(action,data={},session=null)=>api('invitations',action,data,session);
+export const notificationRequest=(action,data={},session=null)=>api('notifications',action,data,session);
+async function api(functionName,action,data,session){
  const headers={'Content-Type':'application/json','apikey':config.publishableKey};
  if(session)headers.Authorization='Bearer '+session.access_token;
- const response=await fetch(endpoint()+'/functions/v1/invitations',{method:'POST',headers,body:JSON.stringify({...data,action}),cache:'no-store',referrerPolicy:'no-referrer'});
+ const response=await fetch(endpoint()+'/functions/v1/'+functionName,{method:'POST',headers,body:JSON.stringify({...data,action}),cache:'no-store',referrerPolicy:'no-referrer'});
  const result=await response.json().catch(()=>({}));
  if(!response.ok)throw Error(result.error||'Request failed.');
  return result;
