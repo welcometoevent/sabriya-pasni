@@ -1,5 +1,7 @@
 import {authorizedWorker} from '../notification-worker/worker.mjs';
 import {createResendAdapter,createTwilioAdapter} from '../_shared/notification-providers.mjs';
+import {stagingOrigin} from '../_shared/staging-origin.mjs';
+export {stagingOrigin} from '../_shared/staging-origin.mjs';
 const encoder=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -7,9 +9,6 @@ export async function contactToken(secret,invitation,provider,revision,purpose){
  if(typeof secret!=='string'||secret.length<32||!uuid.test(invitation)||!['resend','twilio'].includes(provider)||!Number.isSafeInteger(revision)||revision<1||!['verify','unsubscribe'].includes(purpose))throw Error('Invalid token context');
  const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(['wte-staging-contact-v1',invitation,provider,revision,purpose].join(':'))));
-}
-export function stagingOrigin(value){
- try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='staging.welcometoevent.com'&&u.origin===value?u.origin:null}catch{return null}
 }
 export function stagingMessage(c,origin,token){
  if(!stagingOrigin(origin)||!/^[a-f0-9]{64}$/.test(token))throw Error('Invalid link');

@@ -22,3 +22,13 @@ test('configured staging output has only public config, origin lock, and defensi
   assert.match(await readFile(path.join('app','config.mjs'),'utf8'),/url:'',publishableKey:''/);
  }finally{await rm(tmp,{recursive:true,force:true})}
 });
+test('approved Netlify origin packages without patching artifact; unrelated hosts and alternate ports fail',async()=>{
+ const origin='https://welcometoevent-staging.netlify.app';
+ for(const value of ['https://another-site.netlify.app',origin+'.evil.test',origin+':444',origin+'/',origin+'?x=1','https://staging.welcometoevent.com:444','http://welcometoevent-staging.netlify.app','https://user@welcometoevent-staging.netlify.app'])assert.throws(()=>validateStagingConfig({...options,origin:value}));
+ const tmp=await mkdtemp(path.join(os.tmpdir(),'wte-netlify-'));try{
+  const out=path.join(tmp,'out');await buildHostedStaging(out,{...options,origin});
+  const config=await readFile(path.join(out,'app/config.mjs'),'utf8');assert.ok(config.includes(origin));assert.ok(!config.includes(options.origin));
+  const html=await readFile(path.join(out,'index.html'),'utf8');assert.ok(html.includes(origin));assert.ok(!html.includes('https://welcometoevent.com/'));
+  assert.equal(JSON.parse(await readFile(path.join(out,'PREVIEW.json'),'utf8')).origin,origin);
+ }finally{await rm(tmp,{recursive:true,force:true})}
+});

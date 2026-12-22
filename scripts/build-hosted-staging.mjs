@@ -5,12 +5,12 @@ import {readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildPreview} from './build-staging-preview.mjs';
-const target='https://staging.welcometoevent.com';
+import {stagingOrigin} from '../supabase/functions/_shared/staging-origin.mjs';
 export function validateStagingConfig({stageRef,productionRef,publishableKey,origin,commit,approved}={}){
- if(approved!=='yes'||origin!==target||!(/^[a-z0-9]{20}$/.test(stageRef||''))||!(/^[a-z0-9]{20}$/.test(productionRef||''))||stageRef===productionRef||!(/^[a-f0-9]{40}$/.test(commit||'')))throw Error('Explicit approval, verified distinct project refs, stage origin and commit required');
+ if(approved!=='yes'||!stagingOrigin(origin)||!(/^[a-z0-9]{20}$/.test(stageRef||''))||!(/^[a-z0-9]{20}$/.test(productionRef||''))||stageRef===productionRef||!(/^[a-f0-9]{40}$/.test(commit||'')))throw Error('Explicit approval, verified distinct project refs, stage origin and commit required');
  // Only modern public key permitted for hosted staging. No JWT, secret or service key.
  if(!/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(publishableKey||''))throw Error('A staging publishable key is required');
- return {url:'https://'+stageRef+'.supabase.co',publishableKey,allowedOrigin:target};
+ return {url:'https://'+stageRef+'.supabase.co',publishableKey,allowedOrigin:origin};
 }
 export function stagingHeaders(config){
  const backend=new URL(config.url);
@@ -26,7 +26,7 @@ export async function buildHostedStaging(out,options){
  const home=path.join(out,'index.html');
  let html=await readFile(home,'utf8');
  // Do not expose preview in search engines or impersonate production.
- html=html.replace('<head>','<head><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">').replaceAll('https://welcometoevent.com/',target+'/').replace('<body>','<body><div class="announcement">Staging rehearsal — test data only</div>');
+ html=html.replace('<head>','<head><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">').replaceAll('https://welcometoevent.com/',config.allowedOrigin+'/').replace('<body>','<body><div class="announcement">Staging rehearsal — test data only</div>');
  await writeFile(home,html);
  const headers=stagingHeaders(config);
  await writeFile(path.join(out,'_headers'),'/*\n'+Object.entries(headers).map(([k,v])=>'  '+k+': '+v).join('\n')+'\n');

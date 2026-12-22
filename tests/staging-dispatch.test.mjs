@@ -46,3 +46,16 @@ test('provider adapters use fixed destinations, callbacks, no redirects and idem
  const msg={subject:'test',text:'test',sms:'test'};await p.resend.send({destination:candidate.destination,message:msg,idempotencyKey:id});await p.twilio.send({destination:'+12025550123',message:msg});
  assert.equal(calls[0][1].headers['Idempotency-Key'],id);assert.equal(calls[0][1].redirect,'error');assert.equal(calls[1][1].body.get('StatusCallback'),'https://example.invalid/notice-provider-webhook/twilio-status');assert.equal(calls[1][1].redirect,'error');
 });
+test('approved private Netlify staging supports bounded links without widening dispatch to arbitrary hosts or ports',async()=>{
+ const origin='https://welcometoevent-staging.netlify.app',f=fixture();
+ const token=await contactToken(config.tokenSecret,candidate.invitation_id,'resend',1,'verify');
+ const msg=stagingMessage(candidate,origin,token);assert.ok(msg.sms.includes(origin+'/preferences/#v-'));assert.ok(msg.sms.length<=300);
+ for(const bad of ['https://other.netlify.app',origin+'.evil.test',origin+':444',origin+'/',origin+'?x=1','http://welcometoevent-staging.netlify.app','https://user@welcometoevent-staging.netlify.app','https://staging.welcometoevent.com:444']){
+  assert.throws(()=>stagingMessage(candidate,bad,token));assert.equal((await createStagingDispatch(f.db,{...config,origin:bad},f.providers)(request())).status,503);
+ }
+ assert.deepEqual(f.calls,[]);
+ assert.equal((await createStagingDispatch(f.db,{...config,origin,enabled:false},f.providers)(request())).status,503);
+ assert.equal((await createStagingDispatch(f.db,{...config,origin},f.providers)(request('bad'))).status,401);
+ assert.deepEqual(f.calls,[]);
+ assert.deepEqual(await (await createStagingDispatch(f.db,{...config,origin},f.providers)(request())).json(),{mode:'allowlisted-staging',reserved:1,accepted:1,review:0});
+});
