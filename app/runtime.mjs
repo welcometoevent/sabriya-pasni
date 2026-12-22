@@ -35,3 +35,9 @@ export function inviteLink(token,origin=location.origin){
 export function dateLabel(date,timezone='UTC'){
  try{return new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:timezone})}catch{return new Date(date).toISOString()}
 }
+export function coverUrl(path){
+ if(typeof path!=='string'||!path.startsWith('/storage/v1/object/sign/event-covers/'))return null;
+ const result=new URL(path,endpoint());
+ if(result.origin!==endpoint()||!result.pathname.startsWith('/storage/v1/object/sign/event-covers/'))return null;
+ return result.href;
+}

@@ -37,3 +37,23 @@ Not commercially ready. Branch is a source checkpoint. No merge/deploy/productio
 
 ## Commercial-only cleanup checkpoint
 The proposed commercial tree now removes legacy invitation/admin pages, family artwork and old spreadsheet scripts after verifying a private tracked-source archive. Generic homepage messaging now includes businesses, community organizations and private hosts while clearly labeling the platform as in development. See LEGACY_RETIREMENT.md. This source cleanup has not been deployed. Guest database export and public history privacy remediation remain required before retiring the original site.
+
+## Sprint 2 — Event editor, templates and sharing (2026-12-21)
+Base: commercial cleanup checkpoint 30633492219f4d85af34c149558b58f0914cda00. Sprint 1 staging gates remain open.
+
+Implemented on development branch:
+- /app/editor/?event=UUID: edit title, description, venue, event date/time/timezone, access mode and shared RSVP party cap; archive (disables access). Owner RLS and scoped updates remain required.
+- Five original reusable designs (Classic, Summit, Garden, Celebration, Midnight), customizable color and typography, desktop/mobile-width preview. The same safe text renderer is used on guest invitation pages. Time-zone conversion rejects DST gaps/ambiguous times rather than silently changing the event.
+- Optional JPG/PNG/WebP cover with 5 MB limit, browser file signature checks, event-scoped private bucket policies and short-lived guest signed URLs. No SVG uploads; private orphan media retention/cleanup still needed. Hosted storage integration and image delivery unverified.
+- Shared-link access mode: owner-scoped creation/rotation/revocation, hashed capabilities, unpublished/disabled link invalidation, per-guest private response token, transaction-scoped RSVP creation/update. Shared link alone never returns a guest's private RSVP. Existing personal links survive shared-link rotation; archive blocks guest access. Guest retry key is tab-local and removed after a successful response. Multiple devices can make distinct RSVPs via an open shared link; identity verification and broader anti-abuse are later work.
+- Manual copy/email/SMS/WhatsApp share buttons; no automated messages sent. Guest list pages of 100, loaded-only totals/search/export clearly identified. Offset paging can shift if new invitations arrive; refresh reconciles it.
+- Fresh-staging migration 202612210003_event_design_and_sharing.sql. Additional staging SQL tests in tests/sprint2_database_acceptance.sql.
+
+Evidence:
+- node --test tests/*.test.mjs: 38/38 passed, including 21 preceding tests and 17 new tests (design allowlist/text safe rendering, timezone/DST, media metadata, shared tokens/ownership/limits and paging).
+- All MJS syntax checks, TypeScript syntax via Node stripTypeScriptTypes (not Deno typecheck), static HTML script/style paths and JS element ID references passed.
+- Browser binary is unusable in this environment, so actual mobile/desktop rendering and browser flows still need verification. No disposable Supabase/Deno/Postgres available; all SQL tests and actual API/storage/Auth integration remain unexecuted. Tests of service API handlers use mocked persistence/auth, not real RLS.
+- New staging gate: apply all three migrations in a fresh local/staging project, run both SQL acceptance scripts, then test two organizers against DB and API, actual cover upload/sign/delete, all 5 invitations at mobile and desktop widths, date/time editing, shared-link rotate/revoke/unpublish, shared RSVP retry and individual update, guest pagination/CSV and session clearing.
+- No deployment, production data migration, real messages or account/provider activation. Do not merge until staging evidence and private legacy database archive/repository privacy review.
+
+Next: Sprint 3 notification job schema, provider-neutral adapters and mock-based scheduling/consent tests. Actual Resend/Twilio configuration, messaging registration and live delivery are later gated steps.

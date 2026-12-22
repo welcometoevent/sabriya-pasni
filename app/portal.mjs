@@ -6,7 +6,7 @@ function view(){
  el('auth').classList.toggle('hidden',!!user);
  el('dashboard').classList.toggle('hidden',!user);
  el('logout').classList.toggle('hidden',!user);
- if(!user)el('events').replaceChildren();
+ if(!user){el('events').replaceChildren();el('eventForm').reset();el('slug').dataset.edited='';el('create').classList.add('hidden');el('createMsg').textContent='';el('listMsg').textContent=''}
 }
 async function refresh(){
  if(!user)return;
@@ -29,7 +29,7 @@ async function refresh(){
    if(error||!changed)throw Error('Unable to change status.');
    await refresh()
   }catch(e){msg('listMsg',e.message,true);publish.disabled=false}};
-  card.append(state,heading,info,link,document.createElement('br'),publish);box.append(card);
+  const edit=document.createElement('a');edit.href='./editor/?event='+encodeURIComponent(ev.id);edit.textContent='Edit event & invitation';if(ev.status==='archived')edit.hidden=true;card.append(state,heading,info,edit,document.createElement('br'),link,document.createElement('br'),publish);box.append(card);
  }
  msg('listMsg',data.length?data.length+' event(s)':'No events yet. Create your first one!');
 }

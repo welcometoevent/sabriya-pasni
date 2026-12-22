@@ -1,7 +1,7 @@
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[a-f0-9]{64}$/;
-const ownerActions = new Set(['admin.list','admin.create','admin.revoke']);
-const guestActions = new Set(['guest.view','guest.rsvp']);
+const ownerActions = new Set(['admin.list','admin.create','admin.revoke','admin.share','admin.unshare']);
+const guestActions = new Set(['guest.view','guest.rsvp','shared.view','shared.rsvp']);
 export async function hashToken(token) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))), x=>x.toString(16).padStart(2,'0')).join('');
 }
@@ -52,7 +52,18 @@ export function createHandler(db,{origins=['http://localhost:8000']}={}) {
     if(typeof event_id!=='string'||!uuid.test(event_id))return reply({error:'Invalid event'},400);
     const event=await db.ownedEvent(user.id,event_id);
     if(!event)return reply({error:'Event not found'},404);
-    if(action==='admin.list')return reply({event:{id:event.id,title:event.title,status:event.status},invitations:await db.list(event.id)});
+    if(action==='admin.list'){
+     const offset=input.offset??0;
+     if(!Number.isInteger(offset)||offset<0||offset>100000)return reply({error:'Invalid page'},400);
+     const rows=await db.list(event.id,offset,101);
+     return reply({event:{id:event.id,title:event.title,status:event.status,access_mode:event.access_mode},invitations:rows.slice(0,100),next_offset:rows.length>100&&offset<100000?offset+100:null});
+    }
+    if(action==='admin.share'){
+     if(event.status!=='published'||event.access_mode!=='shared_link')return reply({error:'Publish a shared-link event first'},409);
+     const token=newToken(),expires_at=await db.rotateShare(event.id,user.id,await hashToken(token));
+     return expires_at?reply({token,expires_at},201):reply({error:'Shared link unavailable'},409);
+    }
+    if(action==='admin.unshare'){await db.removeShare(event.id);return reply({ok:true})}
     if(action==='admin.revoke'){
      if(typeof input.invitation_id!=='string'||!uuid.test(input.invitation_id))return reply({error:'Invalid invitation'},400);
      return await db.revoke(event.id,input.invitation_id)?reply({ok:true}):reply({error:'Invitation not found'},404);
@@ -69,12 +80,17 @@ export function createHandler(db,{origins=['http://localhost:8000']}={}) {
    if(typeof input.token!=='string'||!tokenPattern.test(input.token))return reply({error:'Invalid invitation'},403);
    const hash=await hashToken(input.token);
    if(!await db.admit('guest:'+hash,20))return reply({error:'Too many requests'},429);
-   if(action==='guest.view'){
-    const info=await db.guestView(hash);
+   if(action==='guest.view'||action==='shared.view'){
+    const info=action==='shared.view'?await db.sharedView(hash):await db.guestView(hash);
     return info?reply(info):reply({error:'Invitation unavailable'},403);
    }
    const details=validRsvp(input);
    if(!details)return reply({error:'Please check your RSVP'},400);
+   if(action==='shared.rsvp'){
+    if(typeof input.response_token!=='string'||!tokenPattern.test(input.response_token)||input.response_token===input.token)return reply({error:'Invalid response link'},400);
+    const responseHash=await hashToken(input.response_token);
+    return await db.sharedRsvp(hash,responseHash,details)?reply({ok:true}):reply({error:'Invitation unavailable or guest limit exceeded'},403);
+   }
    return await db.rsvp(hash,details)?reply({ok:true}):reply({error:'Invitation unavailable or guest limit exceeded'},403);
   }catch{
    // Never log tokens, contact details, request bodies or provider errors.
