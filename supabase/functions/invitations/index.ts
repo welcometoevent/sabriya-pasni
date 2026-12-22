@@ -32,8 +32,8 @@ const db={
   // Stable ordering and bounded page size; no unbounded guest query.
   return checked(await admin.from('invitations').select('id,household_name,email,phone,source,max_guests,expires_at,revoked_at,created_at,event_rsvps(guest_name,attending,guest_count,updated_at)').eq('event_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+limit-1))
  },
- async create(event_id:string,details:Record<string,unknown>){
-  return checked(await admin.from('invitations').insert({...details,event_id}).select('id').single()).id
+ async create(event_id:string,details:Record<string,unknown>,owner:string){
+  return checked(await admin.rpc('create_platform_invitation',{p_event:event_id,p_owner:owner,p_name:details.household_name,p_email:details.email,p_phone:details.phone,p_max:details.max_guests,p_hash:details.token_hash}).maybeSingle())
  },
  async revoke(event_id:string,id:string){
   return !!checked(await admin.from('invitations').update({revoked_at:new Date().toISOString()}).eq('event_id',event_id).eq('id',id).select('id').maybeSingle())

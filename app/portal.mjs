@@ -60,7 +60,7 @@ async function init(){
  recovering=true;
   // Defer network/UI work out of the auth callback.
   setTimeout(()=>{user=null;view();el('authForm').hidden=true;const form=document.createElement('form');const label=document.createElement('label');label.textContent='New password';const input=document.createElement('input');input.type='password';input.autocomplete='new-password';input.minLength=8;input.required=true;const save=document.createElement('button');save.textContent='Update password';label.append(input);form.append(label,save);el('auth').append(form);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const {error}=await db.auth.updateUser({password:input.value});if(error)throw error;form.remove();el('authForm').hidden=false;recovering=false;await db.auth.signOut();user=null;view();msg('authMsg','Password updated. Sign in again.')}catch{msg('authMsg','Unable to update password.',true)}finally{save.disabled=false}}},0);
- }else if(event==='SIGNED_OUT'){user=null;view()}
+ }else if(event==='SIGNED_OUT'||(user&&session?.user?.id!==user.id)){user=null;view();el('password').value='';msg('authMsg','Session changed. Sign in again.')}
  });
  el('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){msg('listMsg','Unable to sign out. Try again.',true);return}user=null;view()};
  el('toggleCreate').onclick=()=>el('create').classList.toggle('hidden');

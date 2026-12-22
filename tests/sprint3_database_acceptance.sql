@@ -1,9 +1,10 @@
 -- Disposable staging only; requires all four migrations. Synthetic data, rollback.
 begin;
 insert into auth.users(id,email) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','s3-a@example.invalid'),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','s3-b@example.invalid');
+insert into public.events(id,owner_id,slug,title,starts_at) values('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','s3-synthetic','Test event',now()+interval '1 day');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true);
-insert into public.events(id,slug,title,starts_at,status) values('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','s3-synthetic','Test event',now()+interval '1 day','published');
+update public.events set status='published' where id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 do $$begin
  begin perform public.materialize_notices();raise exception 'Browser invoked worker';exception when insufficient_privilege then null;end;
  begin perform 1 from public.notification_preferences;raise exception 'Browser read preferences';exception when insufficient_privilege then null;end;

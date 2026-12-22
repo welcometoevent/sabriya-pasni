@@ -3,9 +3,9 @@ begin;
 insert into auth.users(id,email) values
  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','sprint2-a@example.invalid'),
  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','sprint2-b@example.invalid');
+insert into public.events(id,owner_id,slug,title,starts_at) values('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','synthetic-s2','Synthetic event',now()+interval '1 day');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true);
-insert into public.events(id,slug,title,starts_at) values('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','synthetic-s2','Synthetic event',now()+interval '1 day');
 update public.events set template_id='summit',accent_color='#123456',font_key='sans',access_mode='shared_link',shared_max_guests=3,status='published',
  cover_path='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/11111111-1111-1111-1111-111111111111.png'
  where id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';

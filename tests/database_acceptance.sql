@@ -4,10 +4,10 @@ begin;
 insert into auth.users(id,email) values
  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','sprint1-owner-a@example.invalid'),
  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','sprint1-owner-b@example.invalid');
+insert into public.events(id,owner_id,slug,title,starts_at) values
+ ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','synthetic-test-event','Synthetic event',now()+interval '1 day');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true);
-insert into public.events(id,slug,title,starts_at) values
- ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','synthetic-test-event','Synthetic event',now()+interval '1 day');
 do $$ begin
  if (select count(*) from public.events where id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee')<>1 then raise exception 'Owner cannot read event'; end if;
  begin

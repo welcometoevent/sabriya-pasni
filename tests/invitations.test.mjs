@@ -12,7 +12,7 @@ function fixture(overrides={}){
   admit:async (...args)=>{calls.push(['admit',...args]);return true},
   ownedEvent:async (owner,id)=>owner===A&&id===E?event:null,
   list:async id=>{calls.push(['list',id]);return []},
-  create:async (id,details)=>{calls.push(['create',id,details]);return I},
+  create:async (id,details,owner)=>{calls.push(['create',id,details,owner]);return {id:I,expires_at:'2027-01-08T00:00:00Z'}},
   revoke:async(id,inv)=>{calls.push(['revoke',id,inv]);return inv===I},
   guestView:async hash=>{calls.push(['guestView',hash]);return hash===await hashToken(token)?{event:{title:'Test'},max_guests:2}:null},
   rsvp:async(hash,d)=>{calls.push(['rsvp',hash,d]);return hash===await hashToken(token)&&d.guest_count<=2},
@@ -41,3 +41,5 @@ test('untrusted origin denied',async()=>{const {send,calls}=fixture();const r=aw
 test('malformed JSON and oversized payload denied',async()=>{const {handler,send}=fixture();assert.equal((await handler(new Request(origin,{method:'POST',headers:{'content-type':'application/json'},body:'{'}))).status,400);assert.equal((await send({action:'guest.view',token,extra:'x'.repeat(9000)})).status,413)});
 test('server error does not disclose provider exception',async()=>{const {send}=fixture({guestView:async()=>{throw Error('secret data')}});const r=await send({action:'guest.view',token});assert.equal(r.status,500);assert.equal((await r.json()).error,'Unable to process request')});
 test('CSV formula injection neutralized and quotes escaped',()=>{for(const value of ['=SUM(1,2)',' +1','\tcmd','@foo','-2'])assert.ok(csvCell(value).startsWith('"\''));assert.equal(csvCell('a"b'),'"a""b"')});
+
+test('event unpublished between read and create fails closed',async()=>{const {send}=fixture({create:async()=>null});const r=await send({action:'admin.create',event_id:E,household_name:'Family',max_guests:2},'A');assert.equal(r.status,409);assert.equal((await r.json()).token,undefined)});

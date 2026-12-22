@@ -24,8 +24,9 @@ async function initialize(){
  try{
  if(!id||!validId.test(id))throw Error('Choose an event from My events.');
  db=await connect();const auth=await db.auth.getUser();if(!auth.data.user)throw Error('Sign in from My events first.');user=auth.data.user;
+ db.auth.onAuthStateChange((_,session)=>{if(session?.user?.id!==user?.id){event=null;el('workspace').hidden=true;el('guestLink').hidden=true;el('editor').reset();el('preview').replaceChildren();photoClear();existingImage=null;notice('Session changed. Return to My events and sign in again.',true)}});
  const result=await db.from('events').select('id,title,venue,description,starts_at,timezone,status,access_mode,template_id,accent_color,font_key,cover_path,shared_max_guests').eq('id',id).eq('owner_id',user.id).maybeSingle();
- if(result.error||!result.data)throw Error('Event not found or unavailable.');event=result.data;
+ if(result.error||!result.data)throw Error('Event not found or unavailable.');const current=await db.auth.getUser();if(current.data.user?.id!==user.id)throw Error('Session changed.');event=result.data;
  if(['archived','cancelled'].includes(event.status))throw Error('This event is no longer active.');
  el('cancelEvent').hidden=event.status!=='published';
  const d=designOf(event);selected=d.template_id;
@@ -35,7 +36,7 @@ async function initialize(){
  for(const z of zones){const option=document.createElement('option');option.value=z;el('zones').append(option)}
  for(const t of templates){const b=document.createElement('button');b.type='button';b.className='template-choice';b.dataset.id=t.id;const swatch=document.createElement('span');swatch.className='swatch';swatch.style.background=t.accent;const name=document.createElement('span');name.textContent=t.label;const desc=document.createElement('small');desc.textContent=t.description;b.append(swatch,name,desc);b.onclick=()=>{selected=t.id;el('accent').value=t.accent;el('font').value=t.font;markTemplates();preview()};el('templates').append(b)}
  if(event.cover_path){const signed=await db.storage.from('event-covers').createSignedUrl(event.cover_path,600);existingImage=signed.error?null:signed.data.signedUrl}
- markTemplates();preview();el('workspace').hidden=false;el('guestLink').href='../invitations/?event='+encodeURIComponent(id);el('guestLink').hidden=false;notice(event.status==='published'?'Published event · saved changes will be visible to guests.':'Draft event · not visible to guests.');
+ if(!event)throw Error('Session changed.');markTemplates();preview();el('workspace').hidden=false;el('guestLink').href='../invitations/?event='+encodeURIComponent(id);el('guestLink').hidden=false;notice(event.status==='published'?'Published event · saved changes will be visible to guests.':'Draft event · not visible to guests.');
  }catch(e){notice(e.message,true)}
 }
 el('editor').addEventListener('input',preview);
@@ -56,7 +57,7 @@ el('editor').onsubmit=async e=>{
    if(upload.error)throw Error('Cover upload failed. Try again.');values.cover_path=newlyUploaded;
   }else if(remove)values.cover_path=null;
   const {data,error}=await db.from('events').update(values).eq('id',id).eq('owner_id',user.id).in('status',['draft','published']).select('id,cover_path').maybeSingle();
-  if(error||!data)throw Error('Unable to save event. Reopen the editor and verify your changes before retrying.');
+  if(error||!data||!event)throw Error('Unable to save event. Reopen the editor and verify your changes before retrying.');
   // Do not delete a prior object automatically: another editor may still need it.
   // Orphaned/private media cleanup is a separate retention task.
   event={...event,...values};

@@ -72,9 +72,8 @@ export function createHandler(db,{origins=['http://localhost:8000']}={}) {
     if(!details)return reply({error:'Invalid invitation details (use international phone format)'},400);
     if(event.status!=='published')return reply({error:'Publish the event first'},409);
     const token=newToken();
-    const expires_at=new Date(Math.max(Date.now(),Date.parse(event.starts_at))+7*86400000).toISOString();
-    const id=await db.create(event.id,{...details,token_hash:await hashToken(token),expires_at});
-    return reply({id,token,expires_at},201);
+    const created=await db.create(event.id,{...details,token_hash:await hashToken(token)},user.id);
+    return created?reply({id:created.id,token,expires_at:created.expires_at},201):reply({error:'Event no longer available'},409);
    }
    if(!guestActions.has(action))return reply({error:'Unknown action'},400);
    if(typeof input.token!=='string'||!tokenPattern.test(input.token))return reply({error:'Invalid invitation'},403);
