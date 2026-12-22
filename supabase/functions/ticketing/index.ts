@@ -12,6 +12,7 @@ const db={
  async createType(event:string,owner:string,d:any){return rpc('create_ticket_type',{p_event:event,p_owner:owner,p_name:d.name,p_price:d.price_cents,p_capacity:d.capacity})},
  async closeType(event:string,owner:string,type:string){return rpc('close_ticket_type',{p_event:event,p_owner:owner,p_type:type})},
  async storefront(event:string,owner:string,hash:string|null){return rpc('set_ticket_storefront',{p_event:event,p_owner:owner,p_hash:hash})},
+ async voidOrder(event:string,owner:string,order:string){return rpc('ticket_void_order',{p_event:event,p_owner:owner,p_order:order})},
  async checkIn(event:string,owner:string,code:string){return rpc('ticket_check_in',{p_event:event,p_owner:owner,p_code:code})},
  async catalog(hash:string){return rpc('ticket_catalog',{p_hash:hash})},
  async receipt(hash:string){return rpc('ticket_receipt',{p_hash:hash})},

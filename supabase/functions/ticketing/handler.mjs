@@ -1,6 +1,6 @@
 import {hashToken,newToken} from '../invitations/handler.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i,token=/^[a-f0-9]{64}$/;
-const owners=new Set(['admin.summary','admin.create_type','admin.close_type','admin.open','admin.close','admin.check_in']);
+const owners=new Set(['admin.summary','admin.create_type','admin.close_type','admin.open','admin.close','admin.check_in','admin.void_order']);
 const guests=new Set(['guest.catalog','guest.order','guest.receipt']);
 export function validType(d){
  const name=typeof d.name==='string'?d.name.trim():'';
@@ -33,6 +33,13 @@ export function createTicketHandler(db,{origins=['http://localhost:8000']}={}){
     if(d.action==='admin.close_type'){if(typeof d.type_id!=='string'||!uuid.test(d.type_id))return reply({error:'Invalid ticket category'},400);return await db.closeType(d.event_id,user.id,d.type_id)?reply({ok:true}):reply({error:'Category unavailable'},404)}
     if(d.action==='admin.open'){const value=newToken();return await db.storefront(d.event_id,user.id,await hashToken(value))?reply({token:value,mode:'mock'},201):reply({error:'Publish the event first'},409)}
     if(d.action==='admin.close')return await db.storefront(d.event_id,user.id,null)?reply({ok:true}):reply({error:'Event unavailable'},404);
+    if(d.action==='admin.void_order'){
+     if(typeof d.order_id!=='string'||!uuid.test(d.order_id))return reply({error:'Invalid order'},400);
+     const state=await db.voidOrder(d.event_id,user.id,d.order_id);
+     if(state==='unavailable')return reply({error:'Order unavailable'},404);
+     if(state==='checked_in')return reply({error:'An admitted ticket cannot be voided'},409);
+     return reply({state,mode:'mock'});
+    }
     if(typeof d.code!=='string'||!uuid.test(d.code))return reply({error:'Invalid ticket code'},400);
     const state=await db.checkIn(d.event_id,user.id,d.code);return state==='unavailable'?reply({error:'Ticket unavailable'},404):reply({state,mode:'mock'});
    }

@@ -1,12 +1,13 @@
 import {el,ticketRequest,dateLabel} from '../app/runtime.mjs';
 import {newCapability} from '../app/design.mjs';
+import {drawTicket} from '../app/tickets/qr.mjs';
 const fragment=location.hash.slice(1),receiptMode=fragment.startsWith('r-'),token=receiptMode?fragment.slice(2):fragment;
 const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100);
 let catalog,orderToken,requestKey,busy=false;
 const status=s=>el('status').textContent=s;
 function selected(){return catalog?.types.find(t=>t.id===el('category').value)}
 function total(){const t=selected();if(!t)return;el('quantity').max=Math.min(10,t.remaining);el('total').textContent='Test total: '+money(t.price_cents*Number(el('quantity').value||0))}
-function receipt(r,capability){history.replaceState(null,'','/tickets/#r-'+capability);el('catalog').hidden=true;el('receipt').hidden=false;el('heading').textContent=r.title;el('receiptDetails').textContent=r.type_name+' · '+r.quantity+' tickets · '+money(r.total_cents)+' '+(r.state==='free_test'?'free test order':'simulated payment')+' · '+r.event_status;el('codes').replaceChildren();for(const t of r.tickets){const p=document.createElement('p');p.className='record';p.style.overflowWrap='anywhere';p.textContent=t.code+(t.checked_in?' · Checked in':' · Test ticket');el('codes').append(p)}status('Test receipt ready. No payment was collected.')}
+function receipt(r,capability){history.replaceState(null,'','/tickets/#r-'+capability);el('catalog').hidden=true;el('receipt').hidden=false;el('heading').textContent=r.title;el('receiptDetails').textContent=r.type_name+' · '+r.quantity+' tickets · '+money(r.total_cents)+' '+(r.state==='free_test'?'free test order':'simulated payment')+' · '+r.event_status+(r.voided?' · Voided / simulated refund':'');el('codes').replaceChildren();for(const t of r.tickets){const p=document.createElement('p');p.className='record';p.style.overflowWrap='anywhere';p.textContent=t.code+(r.voided?' · Voided':t.checked_in?' · Checked in':' · Test ticket');const wrapper=document.createElement('div');wrapper.className='ticket-code';wrapper.append(p);if(!t.checked_in&&r.event_status==='published'&&!r.voided){const canvas=document.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Scannable test ticket QR code');canvas.style.cssText='display:block;max-width:100%;height:auto;margin:8px auto';wrapper.append(canvas);drawTicket(canvas,t.code).catch(()=>{canvas.remove();const note=document.createElement('small');note.textContent='QR unavailable; use the ticket code above.';wrapper.append(note)})}el('codes').append(wrapper)}status('Test receipt ready. No payment was collected.')}
 async function start(){
  if(!/^[a-f0-9]{64}$/.test(token))throw Error('Open your test sales or receipt link.');
  if(receiptMode){receipt(await ticketRequest('guest.receipt',{token}),token);return}
