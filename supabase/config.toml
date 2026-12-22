@@ -33,3 +33,7 @@ verify_jwt = false
 [functions.ops-status]
 # Authenticated using a separate high-entropy server-only operator secret.
 verify_jwt = false
+
+[functions.notice-provider-webhook]
+# Independently gated signed callback endpoint. No sending is enabled.
+verify_jwt = false

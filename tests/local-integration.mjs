@@ -36,6 +36,7 @@ export async function runLocal(env=process.env){
    assert.equal(metrics.notifications.mode,'mock');assert.equal(typeof metrics.sandbox.review_required,'number');
    assert.equal(metrics.account_id,undefined);
   }else expect(await http('/functions/v1/ops-status',{method:'POST',token:'unconfigured'}),401,'ops disabled without secret');
+  expect(await http('/functions/v1/notice-provider-webhook/resend',{method:'POST',body:{}}),503,'provider callbacks disabled by default');
   const a=await user('a'),b=await user('b');
   const event=expect(await http('/rest/v1/events',{method:'POST',token:a,headers:{Prefer:'return=representation'},body:{title:'Synthetic stage event',slug:'stage-'+suffix,starts_at:new Date(Date.now()+86400000).toISOString()}}),201,'create draft')[0];
   const event_id=event.id;events.push(event_id);assert.equal(event.status,'draft');

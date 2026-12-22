@@ -25,6 +25,13 @@ jobs:
           version: 3.7.0
       - name: Unit tests
         run: node --test tests/*.test.mjs
+      - name: Package inert frontend preview
+        run: node scripts/build-staging-preview.mjs "$RUNNER_TEMP/wte-staging-preview"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: welcome-to-event-frontend-preview
+          path: ${{ runner.temp }}/wte-staging-preview
+          retention-days: 7
       - name: Start disposable Supabase (no hosted project)
         shell: bash
         run: |
@@ -59,7 +66,7 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write('WTE_LOCAL_ACCEPTANCE=1\nWTE_LOCAL_URL=http://127.0.0.1:54321\n')
           PY
-      - name: Database acceptance (ten rollback fixtures)
+      - name: Database acceptance (eleven rollback fixtures)
         shell: bash
         run: |
           set -euo pipefail
@@ -68,7 +75,7 @@ jobs:
           u=urllib.parse.urlparse(os.environ['WTE_LOCAL_DB_URL'])
           assert u.hostname in ('localhost','127.0.0.1') and u.port==54322
           PY
-          for f in tests/database_acceptance.sql tests/sprint2_database_acceptance.sql tests/sprint3_database_acceptance.sql tests/sprint4_database_acceptance.sql tests/sprint5_database_acceptance.sql tests/sprint5b_database_acceptance.sql tests/sprint5c_database_acceptance.sql tests/sprint5d_database_acceptance.sql tests/sprint6a_database_acceptance.sql tests/sprint6b_database_acceptance.sql; do
+          for f in tests/database_acceptance.sql tests/sprint2_database_acceptance.sql tests/sprint3_database_acceptance.sql tests/sprint4_database_acceptance.sql tests/sprint5_database_acceptance.sql tests/sprint5b_database_acceptance.sql tests/sprint5c_database_acceptance.sql tests/sprint5d_database_acceptance.sql tests/sprint6a_database_acceptance.sql tests/sprint6b_database_acceptance.sql tests/sprint6c_database_acceptance.sql; do
             echo "Running $f"
             psql "$WTE_LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f "$f"
           done
