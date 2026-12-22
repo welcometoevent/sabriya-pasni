@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Event editor | Welcome To Event</title><link rel="stylesheet" href="../design.css"><link rel="stylesheet" href="./editor.css"></head>
+<body><header><a class="brand" href="/">Welcome To Event</a><a href="../">My events</a></header>
+<main><div class="heading"><div><p class="kicker">Organizer studio</p><h1>Design your event</h1></div><a id="guestLink" hidden>Manage invitations</a></div>
+<p id="notice" role="status" aria-live="polite">Loading event…</p>
+<div id="workspace" hidden><div class="workspace"><form id="editor" class="panel">
+<h2>Event details</h2><label for="title">Event title</label><input id="title" maxlength="120" required>
+<div class="pair"><div><label for="date">Event date and time</label><input id="date" type="datetime-local" required></div><div><label for="timezone">Time zone</label><input id="timezone" list="zones" required><datalist id="zones"></datalist></div></div>
+<label for="venue">Venue and address</label><input id="venue" maxlength="240">
+<label for="description">Description</label><textarea id="description" maxlength="2000" rows="4"></textarea>
+<h2>Invitation design</h2><div id="templates" class="templates" role="group" aria-label="Invitation template"></div>
+<div class="pair"><div><label for="accent">Accent color</label><input id="accent" type="color"></div><div><label for="font">Typography</label><select id="font"><option value="serif">Classic serif</option><option value="sans">Clean sans serif</option><option value="modern">Modern</option></select></div></div>
+<label for="photo">Cover photo (optional)</label><input type="file" id="photo" accept="image/jpeg,image/png,image/webp"><p class="hint">JPG, PNG or WebP up to 5 MB. Stored privately for this event.</p><button id="removePhoto" type="button" class="secondary">Remove cover</button>
+<h2>Guest access</h2><label for="access">Invitation access</label><select id="access"><option value="invite_only">Private household invitations</option><option value="shared_link">Anyone with the secret event link</option></select>
+<div id="sharedSettings" hidden><label for="limit">Maximum people per shared RSVP</label><input id="limit" type="number" min="1" max="30" required><p class="hint">Anyone with the shared link can respond. Their RSVP is private; they receive a separate personal link to update it.</p></div>
+<div class="actions"><button id="save" type="submit">Save changes</button><button id="archive" class="secondary" type="button">Archive event</button><button id="cancelEvent" class="secondary" type="button">Cancel event</button></div><p class="hint">Save changes before publishing or sharing. Archiving disables guest access.</p>
+</form>
+<section class="preview"><div class="preview-bar"><h2>Invitation preview</h2><div role="group" aria-label="Preview size"><button id="desktop" aria-pressed="true" type="button">Desktop</button><button id="mobile" aria-pressed="false" type="button">Mobile</button></div></div><div id="previewWidth"><div id="preview"></div><div class="preview-rsvp"><strong>RSVP</strong><span>Your guests can respond without creating an account.</span></div></div></section></div></div></main><script type="module" src="./editor.mjs"></script></body></html>

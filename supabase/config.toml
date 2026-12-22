@@ -1,0 +1,43 @@
+project_id = "welcome-to-event-local"
+[api]
+enabled = true
+port = 54321
+[db]
+port = 54322
+major_version = 15
+[auth]
+enabled = true
+site_url = "http://localhost:8000/app/"
+additional_redirect_urls = ["http://localhost:8000/app/"]
+[functions.invitations]
+# Public guest tokens are not JWTs. The handler validates guest tokens and
+# independently verifies organizer access tokens using Supabase Auth.
+verify_jwt = false
+
+[functions.notifications]
+# Owner JWT is explicitly validated; guest preference actions use capability tokens.
+verify_jwt = false
+
+[functions.notification-worker]
+# Server-only worker checks an independently configured high entropy bearer secret.
+verify_jwt = false
+
+[functions.ticketing]
+# Explicit owner authentication and guest capability validation.
+verify_jwt = false
+
+[functions.stripe-test-webhook]
+# Disabled unless explicitly configured; validates raw provider signature.
+verify_jwt = false
+
+[functions.ops-status]
+# Authenticated using a separate high-entropy server-only operator secret.
+verify_jwt = false
+
+[functions.notice-provider-webhook]
+# Independently gated signed callback endpoint. No sending is enabled.
+verify_jwt = false
+
+[functions.notice-staging-dispatch]
+# Separate staging secret and explicit environment/database/recipient gates.
+verify_jwt = false

@@ -1,0 +1,148 @@
+// Real Chromium customer journey; run only against isolated local CI stack.
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {chromium} from 'playwright';
+import {localConfig} from './local-integration.mjs';
+const {base,anon,service,secret}=localConfig(process.env);
+const origin='http://localhost:8000',suffix=randomUUID();
+async function http(path,{token=service,key=service,method='POST',body,headers={}}={}){
+ const r=await fetch(base+path,{method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ assert.ok(r.ok,'Local API operation failed: '+r.status);const raw=await r.text();return raw?JSON.parse(raw):null;
+}
+async function createUser(name){
+ const email=name+'-'+suffix+'@example.invalid',password=randomUUID()+'!Aa9';
+ await http('/auth/v1/admin/users',{body:{email,password,email_confirm:true}});return {email,password};
+}
+const a=await createUser('browser-a'),b=await createUser('browser-b');
+const browser=await chromium.launch({headless:true});
+const context=await browser.newContext({viewport:{width:1440,height:900},timezoneId:'UTC'});
+const guestContext=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC'});
+const foreignContext=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC'});
+const owner=await context.newPage(),guest=await guestContext.newPage(),foreign=await foreignContext.newPage();
+for(const p of [owner,guest,foreign])p.setDefaultTimeout(20000);
+async function visible(page,selector){await page.locator(selector).waitFor({state:'visible'})}
+async function contains(page,selector,word){await page.locator(selector).filter({hasText:word}).waitFor({state:'visible'})}
+async function noOverflow(page){const dimensions=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));assert.ok(dimensions.document<=dimensions.viewport+2,'Unexpected page horizontal overflow: '+JSON.stringify(dimensions))}
+async function signIn(page,user){await page.goto(origin+'/app/');try{await page.locator('#login:not([disabled])').waitFor({state:'visible'});await page.locator('#email').fill(user.email);await page.locator('#password').fill(user.password);await page.locator('#login').click();await visible(page,'#dashboard')}catch(e){console.error('Login UI diagnostics:',await page.locator('#configuration').textContent(),await page.locator('#authMsg').textContent());throw e}}
+try{
+ await signIn(owner,a);console.log('Owner sign-in passed');await owner.locator('#toggleCreate').click();
+ await owner.locator('#title').fill('Synthetic browser event '+suffix.slice(0,8));
+ await owner.locator('#date').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,16));
+ await owner.locator('#venue').fill('Synthetic venue');
+ await owner.locator('#save').click();await visible(owner,'#events article');
+ await owner.locator('#events article').getByRole('button',{name:'Publish',exact:true}).click();
+ await owner.locator('#events article').getByRole('button',{name:'Unpublish',exact:true}).waitFor();
+ const editorUrl=await owner.locator('#events article').getByText('Edit event & invitation').getAttribute('href');
+ const editUrl=new URL(editorUrl,owner.url()).href;
+ const inviteUrl=new URL(await owner.locator('#events article').getByText('Manage invitations').getAttribute('href'),owner.url()).href;
+ const noticeUrl=new URL(await owner.locator('#events article').getByText('Notifications').getAttribute('href'),owner.url()).href;
+ console.log('Event creation and publication passed');await owner.goto(editUrl);await visible(owner,'#workspace');
+ for(const template of ['classic','summit','garden','celebration','midnight']){
+  await owner.locator('[data-id="'+template+'"]').click();
+  await visible(owner,'#preview.template-'+template);
+ }
+ await owner.locator('#access').selectOption('shared_link');await owner.locator('#save').click();await contains(owner,'#notice','Event saved');
+ await owner.locator('#mobile').click();await noOverflow(owner);
+ await owner.goto(inviteUrl);await visible(owner,'#studio');await owner.locator('#household').fill('Synthetic household');await owner.locator('#maxGuests').fill('2');await owner.locator('#createBtn').click();await visible(owner,'#created');
+ const personal=await owner.locator('#newLink').textContent();assert.ok(personal.startsWith(origin+'/invite/#'));
+ console.log('Invitation creation passed');await guest.goto(personal);await visible(guest,'#content');await noOverflow(guest);
+ await guest.locator('#name').fill('Synthetic guest');await guest.locator('input[name="attending"][value="yes"]').check();await guest.locator('#count').fill('2');await guest.locator('#submit').click();await contains(guest,'#status','RSVP has been saved');
+ console.log('Mobile guest RSVP passed');await guest.locator('#notificationPreferences').click();await visible(guest,'#workspace');
+ await guest.locator('#emailAddress').fill('browser-guest@example.invalid');await guest.locator('#emailConsent').check();await guest.locator('#emailForm button').click();await contains(guest,'#emailState','Opted in');
+ await guest.locator('#smsAddress').fill('+12025550123');await guest.locator('#smsConsent').check();await guest.locator('#smsForm button').click();await contains(guest,'#smsState','Opted in');
+ await noOverflow(guest);
+ console.log('Dual-channel consent passed');await owner.goto(noticeUrl);await visible(owner,'#workspace');
+ await owner.locator('#kind').selectOption('event_reminder');await owner.locator('#audience').selectOption('confirmed');await owner.locator('input[value="email"]').check();await owner.locator('input[value="sms"]').check();await owner.locator('#queue').click();await contains(owner,'#status','queued');await owner.locator('#history .record').first().waitFor();
+ await http('/functions/v1/notification-worker',{token:secret,key:anon});
+ await owner.locator('#refresh').click();await owner.locator('#history .record').filter({hasText:'simulated: 1'}).first().waitFor();
+ assert.equal(await owner.locator('#history .record').filter({hasText:'simulated: 1'}).count(),2);
+ await guest.locator('#smsOff').click();await contains(guest,'#smsState','Not opted in');
+ // Synthetic trusted issuer: no email/SMS is transmitted. GET/render must not consume proof.
+ const contactHash=v=>createHash('sha256').update(v).digest('hex');
+ const personalToken=new URL(personal).hash.slice(1);
+ const [invRow]=await http('/rest/v1/invitations?token_hash=eq.'+contactHash(personalToken)+'&select=id',{method:'GET'});
+ const proof=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const unsubscribe=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const contactRpc=(name,body)=>http('/rest/v1/rpc/'+name,{body});
+ assert.equal(await contactRpc('issue_notice_contact_capability',{p_invitation:invRow.id,p_channel:'email',p_purpose:'verify',p_hash:contactHash(proof)}),true);
+ await guest.goto(origin+'/preferences/#v-'+proof);await visible(guest,'#contactConfirm');
+ let [pref]=await http('/rest/v1/notification_preferences?invitation_id=eq.'+invRow.id+'&channel=eq.email&select=verified_at',{method:'GET'});assert.equal(pref.verified_at,null);
+ await guest.locator('#contactConfirm').click();await contains(guest,'#status','Contact verified');
+ assert.equal(await contactRpc('issue_notice_contact_capability',{p_invitation:invRow.id,p_channel:'email',p_purpose:'unsubscribe',p_hash:contactHash(unsubscribe)}),true);
+ await guest.goto(origin+'/preferences/#u-'+unsubscribe);await visible(guest,'#contactConfirm');await guest.locator('#contactConfirm').click();await contains(guest,'#status','Unsubscribed');
+ const [disabled]=await http('/rest/v1/notification_preferences?invitation_id=eq.'+invRow.id+'&channel=eq.email&select=enabled,verified_at',{method:'GET'});assert.equal(disabled.enabled,false);assert.equal(disabled.verified_at,null);
+ console.log('Contact proof and unsubscribe browser acceptance passed (synthetic issuer, no delivery).');
+
+ await signIn(foreign,b);await contains(foreign,'#listMsg','No events yet');await noOverflow(foreign);
+ await foreign.goto(inviteUrl);await contains(foreign,'#listMessage','Event not found');assert.equal(await foreign.locator('#rows tr').count(),0);
+ await owner.setViewportSize({width:390,height:844});await owner.goto(inviteUrl);await visible(owner,'#studio');await noOverflow(owner);
+ await owner.goto(editUrl);await visible(owner,'#workspace');await noOverflow(owner);
+ const ticketUrl=origin+'/app/tickets/'+new URL(inviteUrl).search;
+ await owner.goto(ticketUrl);await visible(owner,'#workspace');await noOverflow(owner);
+ await owner.locator('#name').fill('VIP test');await owner.locator('#price').fill('25.00');await owner.locator('#capacity').fill('3');await owner.locator('#add').click();await contains(owner,'#types','VIP test');
+ await owner.locator('#open').click();await contains(owner,'#link','/tickets/#');
+ const salesLink=await owner.locator('#link').textContent();await guest.goto(salesLink);await visible(guest,'#catalog');await noOverflow(guest);
+ await guest.locator('#quantity').fill('2');await guest.locator('#consent').check();await guest.locator('#buy').click();await visible(guest,'#receipt');await contains(guest,'#receiptDetails','$50.00');
+ assert.equal(await guest.locator('#codes p').count(),2);
+ const code=(await guest.locator('#codes p').first().textContent()).split(' · ')[0];
+ await guest.reload();await visible(guest,'#receipt');assert.equal(await guest.locator('#codes p').count(),2);
+ await owner.locator('#refresh').click();await contains(owner,'#summary','$50.00');
+ await guest.locator('#codes canvas[data-ready="true"]').first().waitFor();
+ const png=await guest.locator('#codes canvas[data-ready="true"]').first().evaluate(canvas=>canvas.toDataURL('image/png').split(',')[1]);
+ await owner.locator('#qrFile').setInputFiles({name:'synthetic-ticket.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+ await contains(owner,'#scanStatus','Ticket code ready');assert.equal(await owner.locator('#code').inputValue(),code);
+ await owner.locator('#checkin button').click();await contains(owner,'#checkStatus','Test ticket checked in');await contains(owner,'#summary','1 checked in');
+ await owner.locator('#code').fill(code);await owner.locator('#checkin button').click();await contains(owner,'#checkStatus','already checked in');
+ await guest.goto(salesLink);await visible(guest,'#catalog');await guest.locator('#consent').check();await guest.locator('#buy').click();await visible(guest,'#receipt');await contains(guest,'#receiptDetails','$25.00');
+ await owner.locator('#refresh').click();await contains(owner,'#summary','$75.00');
+ owner.once('dialog',dialog=>dialog.accept());
+ await owner.locator('#orders article').filter({hasText:'1 ticket(s)'}).getByRole('button',{name:'Void unused test order'}).click();
+ await contains(owner,'#summary','$25.00 simulated refunds');
+ await guest.reload();await visible(guest,'#receipt');await contains(guest,'#receiptDetails','Voided / simulated refund');assert.equal(await guest.locator('#codes canvas').count(),0);
+ console.log('QR image decoding and mock refund browser acceptance passed.');
+ // Sandbox UI and real local ledger: use synthetic provider response only in the test harness.
+ // The served provider endpoint remains disabled and no provider URL is contacted.
+ await contains(owner,'#sandboxState','account setup required');
+ const eventId=new URL(ticketUrl).searchParams.get('event');
+ const [eventRow]=await http('/rest/v1/events?id=eq.'+eventId+'&select=owner_id',{method:'GET'});
+ await http('/rest/v1/stripe_test_accounts',{body:{owner_id:eventRow.owner_id,account_id:'acct_BrowserSynthetic',enabled:true}});
+ await owner.locator('#name').fill('Sandbox browser');await owner.locator('#price').fill('30.00');await owner.locator('#capacity').fill('2');await owner.locator('#add').click();await contains(owner,'#types','Sandbox browser');
+ await guest.goto(salesLink);await visible(guest,'#catalog');assert.equal(await guest.locator('#sandboxBuy').isVisible(),false);
+ const webhook=await fetch(base+'/functions/v1/stripe-test-webhook',{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:'{}'});assert.equal(webhook.status,503);
+ const rpc=(name,body)=>http('/rest/v1/rpc/'+name,{body});
+ const hash=x=>createHash('sha256').update(x).digest('hex');
+ let reservationId,receiptCapability;
+ await guest.route('**/functions/v1/ticketing',async route=>{
+  if(route.request().method()!=='POST')return route.continue();
+  const d=route.request().postDataJSON();
+  if(d.action==='guest.catalog'){
+   const response=await route.fetch();const json=await response.json();
+   return route.fulfill({response,json:{...json,sandbox_available:true}});
+  }
+  if(d.action==='guest.sandbox_checkout'){
+   assert.equal(await rpc('platform_admit',{p_bucket:'stripe-test:global',p_limit:60}),true);
+   receiptCapability=d.order_token;
+   reservationId=await rpc('stripe_test_reserve',{p_store_hash:hash(d.token),p_token_hash:hash(d.order_token),p_type:d.type_id,p_quantity:d.quantity,p_expected_price:d.expected_price_cents});
+   assert.ok(reservationId);
+   assert.ok(await rpc('stripe_test_claim',{p_id:reservationId,p_hash:hash(d.order_token)}));
+   assert.equal(await rpc('stripe_test_bind',{p_id:reservationId,p_session:'cs_test_BrowserSynthetic'}),true);
+   return route.fulfill({status:201,contentType:'application/json',headers:{'Access-Control-Allow-Origin':origin},body:JSON.stringify({mode:'stripe_test',checkout_url:'https://checkout.stripe.com/c/pay/cs_test_BrowserSynthetic'})});
+  }
+  return route.continue();
+ });
+ await guest.reload();await visible(guest,'#catalog');
+ await guest.locator('#category').selectOption({label:(await guest.locator('#category option').filter({hasText:'Sandbox browser'}).textContent())});
+ await visible(guest,'#sandboxBuy');await guest.locator('#consent').check();await guest.locator('#sandboxBuy').click();
+ await visible(guest,'#checkoutLink');assert.equal(await guest.locator('#checkoutLink').getAttribute('href'),'https://checkout.stripe.com/c/pay/cs_test_BrowserSynthetic');
+ assert.ok((await guest.locator('#sandboxLink').textContent()).endsWith('#s-'+receiptCapability));await noOverflow(guest);
+ await guest.goto(origin+'/tickets/?checkout=return');await visible(guest,'#receipt');
+ await contains(guest,'#receiptDetails','Awaiting verified payment');assert.equal(await guest.locator('#codes p').count(),0);
+ assert.equal(await rpc('stripe_test_reconcile',{p_id:reservationId,p_event:'evt_BrowserSynthetic',p_account:'acct_BrowserSynthetic',p_session:'cs_test_BrowserSynthetic',p_total:3000,p_intent:'pi_BrowserSynthetic',p_outcome:'paid'}),'paid');
+ await guest.locator('#refreshReceipt').click();await contains(guest,'#receiptDetails','Sandbox payment verified');assert.equal(await guest.locator('#codes p').count(),1);
+ await owner.locator('#refresh').click();await contains(owner,'#sandboxTotals','$30.00 test payments');await contains(owner,'#summary','$75.00 simulated gross');await noOverflow(owner);
+ console.log('Sandbox browser acceptance passed: simulated provider handoff, real capability receipt, pending return, atomic fulfillment and segregated organizer totals.');
+
+ await foreign.goto(ticketUrl);await contains(foreign,'#status','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
+ console.log('Ticketing browser acceptance passed: category, test sales link, mock checkout, private receipt, revenue, one-time check-in, isolation.');
+ console.log('Browser acceptance passed: real login, event creation/publication, 5 template previews, RSVP, dual-channel consent, mock reminders, opt-out, two-account isolation, desktop/mobile widths.');
+}finally{await browser.close()}

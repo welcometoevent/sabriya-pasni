@@ -1,0 +1,107 @@
+name: Isolated staging acceptance
+on:
+  push:
+    branches: [feature/sprint-1-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: staging-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/feature/sprint-1-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - name: Unit tests
+        run: node --test tests/*.test.mjs
+      - name: Package inert frontend preview
+        run: node scripts/build-staging-preview.mjs "$RUNNER_TEMP/wte-staging-preview"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: welcome-to-event-frontend-preview
+          path: ${{ runner.temp }}/wte-staging-preview
+          retention-days: 7
+      - name: Start disposable Supabase (no hosted project)
+        shell: bash
+        run: |
+          set -euo pipefail
+          secret="$(openssl rand -hex 32)"
+          ops="$(openssl rand -hex 32)"
+          echo "::add-mask::$ops"
+          echo "::add-mask::$secret"
+          printf 'WTE_NOTIFICATION_WORKER_SECRET=%s\nWTE_OPS_SECRET=%s\nWTE_ALLOWED_ORIGINS=http://localhost:8000\n' "$secret" "$ops" > supabase/functions/.env
+          echo "WTE_NOTIFICATION_WORKER_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "WTE_OPS_SECRET=$ops" >> "$GITHUB_ENV"
+          # Suppress CLI status output, which contains local development keys.
+          if ! supabase start > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+            echo "::error::Disposable Supabase startup failed. Inspect migration error messages below."
+            grep -Ei 'error|failed|SQLSTATE|migration|invalid' "$RUNNER_TEMP/supabase-start.log" | tail -60 || true
+            exit 1
+          fi
+          supabase status -o env > "$RUNNER_TEMP/local-status.env"
+          # CLI output is trusted local tooling; parse only expected key names.
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          values={}
+          for line in (Path(os.environ['RUNNER_TEMP'])/'local-status.env').read_text().splitlines():
+              m=re.fullmatch(r'([A-Z_]+)="([^"\r\n]*)"',line)
+              if m: values[m[1]]=m[2]
+          for old,new in [('ANON_KEY','WTE_LOCAL_ANON_KEY'),('SERVICE_ROLE_KEY','WTE_LOCAL_SERVICE_KEY'),('DB_URL','WTE_LOCAL_DB_URL')]:
+              v=values.get(old)
+              if not v: raise SystemExit('Missing local CLI output: '+old)
+              print('::add-mask::'+v)
+              with open(os.environ['GITHUB_ENV'],'a') as f: f.write(new+'='+v+'\n')
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('WTE_LOCAL_ACCEPTANCE=1\nWTE_LOCAL_URL=http://127.0.0.1:54321\n')
+          PY
+      - name: Database acceptance (twelve rollback fixtures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,urllib.parse
+          u=urllib.parse.urlparse(os.environ['WTE_LOCAL_DB_URL'])
+          assert u.hostname in ('localhost','127.0.0.1') and u.port==54322
+          PY
+          for f in tests/database_acceptance.sql tests/sprint2_database_acceptance.sql tests/sprint3_database_acceptance.sql tests/sprint4_database_acceptance.sql tests/sprint5_database_acceptance.sql tests/sprint5b_database_acceptance.sql tests/sprint5c_database_acceptance.sql tests/sprint5d_database_acceptance.sql tests/sprint6a_database_acceptance.sql tests/sprint6b_database_acceptance.sql tests/sprint6c_database_acceptance.sql tests/sprint6d_database_acceptance.sql; do
+            echo "Running $f"
+            psql "$WTE_LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Live local HTTP acceptance (mock notifications only)
+        run: node tests/local-integration.mjs
+      - name: Install Chromium browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Real browser customer journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Config is altered only within the temporary runner checkout.
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          Path('app/config.mjs').write_text('export default Object.freeze('+json.dumps({'url':'http://127.0.0.1:54321','publishableKey':os.environ['WTE_LOCAL_ANON_KEY']})+');\n')
+          PY
+          python -m http.server 8000 --bind 127.0.0.1 > "$RUNNER_TEMP/site.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://localhost:8000/app/ >/dev/null && break; sleep 1; done
+          node tests/browser-acceptance.mjs
+      - name: Remove disposable services and local secrets
+        if: always()
+        run: |
+          rm -f supabase/functions/.env "$RUNNER_TEMP/local-status.env" "$RUNNER_TEMP/supabase-start.log"
+          supabase stop --no-backup >/dev/null 2>&1 || true
