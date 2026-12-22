@@ -57,6 +57,22 @@ try{
  await owner.locator('#refresh').click();await owner.locator('#history .record').filter({hasText:'simulated: 1'}).first().waitFor();
  assert.equal(await owner.locator('#history .record').filter({hasText:'simulated: 1'}).count(),2);
  await guest.locator('#smsOff').click();await contains(guest,'#smsState','Not opted in');
+ // Synthetic trusted issuer: no email/SMS is transmitted. GET/render must not consume proof.
+ const contactHash=v=>createHash('sha256').update(v).digest('hex');
+ const personalToken=new URL(personal).hash.slice(1);
+ const [invRow]=await http('/rest/v1/invitations?token_hash=eq.'+contactHash(personalToken)+'&select=id',{method:'GET'});
+ const proof=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const unsubscribe=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const contactRpc=(name,body)=>http('/rest/v1/rpc/'+name,{body});
+ assert.equal(await contactRpc('issue_notice_contact_capability',{p_invitation:invRow.id,p_channel:'email',p_purpose:'verify',p_hash:contactHash(proof)}),true);
+ await guest.goto(origin+'/preferences/#v-'+proof);await visible(guest,'#contactConfirm');
+ let [pref]=await http('/rest/v1/notification_preferences?invitation_id=eq.'+invRow.id+'&channel=eq.email&select=verified_at',{method:'GET'});assert.equal(pref.verified_at,null);
+ await guest.locator('#contactConfirm').click();await contains(guest,'#status','Contact verified');
+ assert.equal(await contactRpc('issue_notice_contact_capability',{p_invitation:invRow.id,p_channel:'email',p_purpose:'unsubscribe',p_hash:contactHash(unsubscribe)}),true);
+ await guest.goto(origin+'/preferences/#u-'+unsubscribe);await visible(guest,'#contactConfirm');await guest.locator('#contactConfirm').click();await contains(guest,'#status','Unsubscribed');
+ const [disabled]=await http('/rest/v1/notification_preferences?invitation_id=eq.'+invRow.id+'&channel=eq.email&select=enabled,verified_at',{method:'GET'});assert.equal(disabled.enabled,false);assert.equal(disabled.verified_at,null);
+ console.log('Contact proof and unsubscribe browser acceptance passed (synthetic issuer, no delivery).');
+
  await signIn(foreign,b);await contains(foreign,'#listMsg','No events yet');await noOverflow(foreign);
  await foreign.goto(inviteUrl);await contains(foreign,'#listMessage','Event not found');assert.equal(await foreign.locator('#rows tr').count(),0);
  await owner.setViewportSize({width:390,height:844});await owner.goto(inviteUrl);await visible(owner,'#studio');await noOverflow(owner);

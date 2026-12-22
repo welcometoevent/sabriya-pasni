@@ -24,7 +24,7 @@ export function scheduleInput(input){
  return {request_id:input.request_id,kind:input.kind,channel:input.channel,audience:input.audience,lead_minutes:lead,due_at:due};
 }
 const ownerActions=new Set(['admin.history','admin.schedule','admin.cancel']);
-const guestActions=new Set(['guest.preferences','guest.consent','guest.optout']);
+const guestActions=new Set(['guest.preferences','guest.consent','guest.optout','guest.verify_contact','guest.unsubscribe']);
 export function createNotificationHandler(db,{origins=['http://localhost:8000']}={}){
  return async req=>{
   const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
@@ -64,6 +64,11 @@ export function createNotificationHandler(db,{origins=['http://localhost:8000']}
    if(typeof input.token!=='string'||!tokenPattern.test(input.token))return reply({error:'Invalid invitation'},403);
    const hash=await hashToken(input.token);
    if(!await db.admit('guest:'+hash,20))return reply({error:'Too many requests'},429);
+   if(input.action==='guest.verify_contact'||input.action==='guest.unsubscribe'){
+    if(Object.keys(input).some(k=>!['action','token'].includes(k)))return reply({error:'Invalid link request'},400);
+    const purpose=input.action==='guest.verify_contact'?'verify':'unsubscribe';
+    return await db.consumeContact(hash,purpose)?reply({ok:true,delivery_mode:'mock'}):reply({error:'Link unavailable or expired'},403);
+   }
    if(input.action==='guest.preferences'){
     const prefs=await db.preferences(hash);return prefs!==null?reply({preferences:prefs,delivery_mode:'mock'}):reply({error:'Invitation unavailable'},403);
    }

@@ -12,6 +12,7 @@ const db={
  async history(event:string,owner:string){return checked(await admin.rpc('notice_history',{p_event:event,p_owner:owner}))},
  async schedule(event:string,owner:string,d:any){return checked(await admin.rpc('create_notice_schedule',{p_event:event,p_owner:owner,p_request:d.request_id,p_kind:d.kind,p_channel:d.channel,p_audience:d.audience,p_lead:d.lead_minutes,p_due:d.due_at}))},
  async cancel(event:string,owner:string,schedule:string){return checked(await admin.rpc('cancel_notice_schedule',{p_event:event,p_owner:owner,p_schedule:schedule}))},
+ async consumeContact(hash:string,purpose:string){return checked(await admin.rpc('consume_notice_contact_capability',{p_hash:hash,p_purpose:purpose}))},
  async preferences(hash:string){return checked(await admin.rpc('notice_preferences',{p_hash:hash}))},
  async preference(hash:string,channel:string,destination:string|null,enabled:boolean){return checked(await admin.rpc('set_notice_preference',{p_hash:hash,p_channel:channel,p_destination:destination,p_enabled:enabled}))}
 };
