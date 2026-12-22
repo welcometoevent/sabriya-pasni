@@ -34,3 +34,6 @@
 
 ## Release gate
 Not commercially ready. Branch is a source checkpoint. No merge/deploy/production migration or provider activation until staging verification and owner approval. Keep legacy draft PR #1 unmerged while reviewing this integration branch.
+
+## Commercial-only cleanup checkpoint
+The proposed commercial tree now removes legacy invitation/admin pages, family artwork and old spreadsheet scripts after verifying a private tracked-source archive. Generic homepage messaging now includes businesses, community organizations and private hosts while clearly labeling the platform as in development. See LEGACY_RETIREMENT.md. This source cleanup has not been deployed. Guest database export and public history privacy remediation remain required before retiring the original site.
