@@ -61,5 +61,19 @@ try{
  await foreign.goto(inviteUrl);await contains(foreign,'#listMessage','Event not found');assert.equal(await foreign.locator('#rows tr').count(),0);
  await owner.setViewportSize({width:390,height:844});await owner.goto(inviteUrl);await visible(owner,'#studio');await noOverflow(owner);
  await owner.goto(editUrl);await visible(owner,'#workspace');await noOverflow(owner);
+ const ticketUrl=origin+'/app/tickets/'+new URL(inviteUrl).search;
+ await owner.goto(ticketUrl);await visible(owner,'#workspace');await noOverflow(owner);
+ await owner.locator('#name').fill('VIP test');await owner.locator('#price').fill('25.00');await owner.locator('#capacity').fill('2');await owner.locator('#add').click();await contains(owner,'#types','VIP test');
+ await owner.locator('#open').click();await contains(owner,'#link','/tickets/#');
+ const salesLink=await owner.locator('#link').textContent();await guest.goto(salesLink);await visible(guest,'#catalog');await noOverflow(guest);
+ await guest.locator('#quantity').fill('2');await guest.locator('#consent').check();await guest.locator('#buy').click();await visible(guest,'#receipt');await contains(guest,'#receiptDetails','$50.00');
+ assert.equal(await guest.locator('#codes p').count(),2);
+ const code=(await guest.locator('#codes p').first().textContent()).split(' · ')[0];
+ await guest.reload();await visible(guest,'#receipt');assert.equal(await guest.locator('#codes p').count(),2);
+ await owner.locator('#refresh').click();await contains(owner,'#summary','$50.00');
+ await owner.locator('#code').fill(code);await owner.locator('#checkin button').click();await contains(owner,'#checkStatus','Test ticket checked in');await contains(owner,'#summary','1 checked in');
+ await owner.locator('#code').fill(code);await owner.locator('#checkin button').click();await contains(owner,'#checkStatus','already checked in');
+ await foreign.goto(ticketUrl);await contains(foreign,'#status','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
+ console.log('Ticketing browser acceptance passed: category, test sales link, mock checkout, private receipt, revenue, one-time check-in, isolation.');
  console.log('Browser acceptance passed: real login, event creation/publication, 5 template previews, RSVP, dual-channel consent, mock reminders, opt-out, two-account isolation, desktop/mobile widths.');
 }finally{await browser.close()}

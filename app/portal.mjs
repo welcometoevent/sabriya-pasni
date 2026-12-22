@@ -29,7 +29,7 @@ async function refresh(){
    if(error||!changed)throw Error('Unable to change status.');
    await refresh()
   }catch(e){msg('listMsg',e.message,true);publish.disabled=false}};
-  const edit=document.createElement('a');edit.href='./editor/?event='+encodeURIComponent(ev.id);edit.textContent='Edit event & invitation';if(['archived','cancelled'].includes(ev.status))edit.hidden=true;const notices=document.createElement('a');notices.href='./notifications/?event='+encodeURIComponent(ev.id);notices.textContent='Notifications';card.append(state,heading,info,edit,document.createElement('br'),link,document.createElement('br'),notices,document.createElement('br'),publish);box.append(card);
+  const edit=document.createElement('a');edit.href='./editor/?event='+encodeURIComponent(ev.id);edit.textContent='Edit event & invitation';if(['archived','cancelled'].includes(ev.status))edit.hidden=true;const notices=document.createElement('a');notices.href='./notifications/?event='+encodeURIComponent(ev.id);notices.textContent='Notifications';const tickets=document.createElement('a');tickets.href='./tickets/?event='+encodeURIComponent(ev.id);tickets.textContent='Ticketing (test mode)';card.append(state,heading,info,edit,document.createElement('br'),link,document.createElement('br'),notices,document.createElement('br'),tickets,document.createElement('br'),publish);box.append(card);
  }
  msg('listMsg',data.length?data.length+' event(s)':'No events yet. Create your first one!');
 }

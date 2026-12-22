@@ -21,3 +21,7 @@ verify_jwt = false
 [functions.notification-worker]
 # Server-only worker checks an independently configured high entropy bearer secret.
 verify_jwt = false
+
+[functions.ticketing]
+# Explicit owner authentication and guest capability validation.
+verify_jwt = false
