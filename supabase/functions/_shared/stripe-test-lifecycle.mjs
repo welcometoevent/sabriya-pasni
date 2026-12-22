@@ -8,7 +8,16 @@ export function createStripeTestLifecycle({enabled=false,db,transport,webhookSec
   async checkout(reservationId,tokenHash){
    if(!idPattern.test(reservationId)||typeof tokenHash!=='string'||!/^[a-f0-9]{64}$/.test(tokenHash))return null;
    const quote=await db.claim(reservationId,tokenHash);
-   if(!quote||quote.reservation_id!==reservationId)return null;
+   if(!quote){
+    const expected=await db.resume?.(reservationId,tokenHash);
+    if(!expected||expected.reservation_id!==reservationId)return null;
+    const session=await transport.retrieveCheckout(expected.account_id,expected.session_id);
+    const kind=classifyStripeTestEvent({livemode:false,account:expected.account_id,type:'checkout.session.completed',data:{object:session}},expected);
+    if(kind!=='pending'||session.status!=='open'||session.payment_status!=='unpaid'||typeof session.url!=='string')return null;
+    const url=new URL(session.url);if(url.origin!=='https://checkout.stripe.com'||url.username||url.password)return null;
+    return {session_id:expected.session_id,url:url.href,mode:'test'};
+   }
+   if(quote.reservation_id!==reservationId)return null;
    // Claim is durable before network I/O. Failure leaves capacity held for manual reconciliation.
    const session=await transport.createCheckout(quote);
    if(!await db.bind(reservationId,session.session_id))throw Error('Could not bind sandbox checkout');

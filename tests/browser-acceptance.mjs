@@ -1,13 +1,13 @@
 // Real Chromium customer journey; run only against isolated local CI stack.
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {chromium} from 'playwright';
 import {localConfig} from './local-integration.mjs';
 const {base,anon,service,secret}=localConfig(process.env);
 const origin='http://localhost:8000',suffix=randomUUID();
-async function http(path,{token=service,key=service,method='POST',body}={}){
- const r=await fetch(base+path,{method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
- assert.ok(r.ok,'Local API operation failed: '+r.status);return r.status===204?null:await r.json();
+async function http(path,{token=service,key=service,method='POST',body,headers={}}={}){
+ const r=await fetch(base+path,{method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ assert.ok(r.ok,'Local API operation failed: '+r.status);const raw=await r.text();return raw?JSON.parse(raw):null;
 }
 async function createUser(name){
  const email=name+'-'+suffix+'@example.invalid',password=randomUUID()+'!Aa9';
@@ -84,6 +84,47 @@ try{
  await contains(owner,'#summary','$25.00 simulated refunds');
  await guest.reload();await visible(guest,'#receipt');await contains(guest,'#receiptDetails','Voided / simulated refund');assert.equal(await guest.locator('#codes canvas').count(),0);
  console.log('QR image decoding and mock refund browser acceptance passed.');
+ // Sandbox UI and real local ledger: use synthetic provider response only in the test harness.
+ // The served provider endpoint remains disabled and no provider URL is contacted.
+ await contains(owner,'#sandboxState','account setup required');
+ const eventId=new URL(ticketUrl).searchParams.get('event');
+ const [eventRow]=await http('/rest/v1/events?id=eq.'+eventId+'&select=owner_id',{method:'GET'});
+ await http('/rest/v1/stripe_test_accounts',{body:{owner_id:eventRow.owner_id,account_id:'acct_BrowserSynthetic',enabled:true}});
+ await owner.locator('#name').fill('Sandbox browser');await owner.locator('#price').fill('30.00');await owner.locator('#capacity').fill('2');await owner.locator('#add').click();await contains(owner,'#types','Sandbox browser');
+ await guest.goto(salesLink);await visible(guest,'#catalog');assert.equal(await guest.locator('#sandboxBuy').isVisible(),false);
+ const webhook=await fetch(base+'/functions/v1/stripe-test-webhook',{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:'{}'});assert.equal(webhook.status,503);
+ const rpc=(name,body)=>http('/rest/v1/rpc/'+name,{body});
+ const hash=x=>createHash('sha256').update(x).digest('hex');
+ let reservationId,receiptCapability;
+ await guest.route('**/functions/v1/ticketing',async route=>{
+  if(route.request().method()!=='POST')return route.continue();
+  const d=route.request().postDataJSON();
+  if(d.action==='guest.catalog'){
+   const response=await route.fetch();const json=await response.json();
+   return route.fulfill({response,json:{...json,sandbox_available:true}});
+  }
+  if(d.action==='guest.sandbox_checkout'){
+   receiptCapability=d.order_token;
+   reservationId=await rpc('stripe_test_reserve',{p_store_hash:hash(d.token),p_token_hash:hash(d.order_token),p_type:d.type_id,p_quantity:d.quantity,p_expected_price:d.expected_price_cents});
+   assert.ok(reservationId);
+   assert.ok(await rpc('stripe_test_claim',{p_id:reservationId,p_hash:hash(d.order_token)}));
+   assert.equal(await rpc('stripe_test_bind',{p_id:reservationId,p_session:'cs_test_BrowserSynthetic'}),true);
+   return route.fulfill({status:201,contentType:'application/json',headers:{'Access-Control-Allow-Origin':origin},body:JSON.stringify({mode:'stripe_test',checkout_url:'https://checkout.stripe.com/c/pay/cs_test_BrowserSynthetic'})});
+  }
+  return route.continue();
+ });
+ await guest.reload();await visible(guest,'#catalog');
+ await guest.locator('#category').selectOption({label:(await guest.locator('#category option').filter({hasText:'Sandbox browser'}).textContent())});
+ await visible(guest,'#sandboxBuy');await guest.locator('#consent').check();await guest.locator('#sandboxBuy').click();
+ await visible(guest,'#checkoutLink');assert.equal(await guest.locator('#checkoutLink').getAttribute('href'),'https://checkout.stripe.com/c/pay/cs_test_BrowserSynthetic');
+ assert.ok((await guest.locator('#sandboxLink').textContent()).endsWith('#s-'+receiptCapability));await noOverflow(guest);
+ await guest.goto(origin+'/tickets/?checkout=return');await visible(guest,'#receipt');
+ await contains(guest,'#receiptDetails','Awaiting verified payment');assert.equal(await guest.locator('#codes p').count(),0);
+ assert.equal(await rpc('stripe_test_reconcile',{p_id:reservationId,p_event:'evt_BrowserSynthetic',p_account:'acct_BrowserSynthetic',p_session:'cs_test_BrowserSynthetic',p_total:3000,p_intent:'pi_BrowserSynthetic',p_outcome:'paid'}),'paid');
+ await guest.locator('#refreshReceipt').click();await contains(guest,'#receiptDetails','Sandbox payment verified');assert.equal(await guest.locator('#codes p').count(),1);
+ await owner.locator('#refresh').click();await contains(owner,'#sandboxTotals','$30.00 test payments');await contains(owner,'#summary','$75.00 simulated gross');await noOverflow(owner);
+ console.log('Sandbox browser acceptance passed: simulated provider handoff, real capability receipt, pending return, atomic fulfillment and segregated organizer totals.');
+
  await foreign.goto(ticketUrl);await contains(foreign,'#status','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
  console.log('Ticketing browser acceptance passed: category, test sales link, mock checkout, private receipt, revenue, one-time check-in, isolation.');
  console.log('Browser acceptance passed: real login, event creation/publication, 5 template previews, RSVP, dual-channel consent, mock reminders, opt-out, two-account isolation, desktop/mobile widths.');

@@ -6,6 +6,11 @@ export function createStripeTestDb(admin){
   reserve:(storeHash,tokenHash,type,quantity,price)=>rpc('stripe_test_reserve',{p_store_hash:storeHash,p_token_hash:tokenHash,p_type:type,p_quantity:quantity,p_expected_price:price}),
   claim:(id,hash)=>rpc('stripe_test_claim',{p_id:id,p_hash:hash}),
   bind:(id,session)=>rpc('stripe_test_bind',{p_id:id,p_session:session}),
+  async resume(id,hash){
+   const {data,error}=await admin.from('stripe_test_reservations').select('id,account_id,session_id,total_cents,state').eq('id',id).eq('token_hash',hash).eq('state','open').maybeSingle();
+   if(error)throw Error('Sandbox resume lookup failed');
+   return data?{reservation_id:data.id,account_id:data.account_id,session_id:data.session_id,total_cents:data.total_cents}:null;
+  },
   async reservation(id){
    const {data,error}=await admin.from('stripe_test_reservations').select('id,account_id,session_id,total_cents').eq('id',id).maybeSingle();
    if(error)throw Error('Sandbox reservation lookup failed');

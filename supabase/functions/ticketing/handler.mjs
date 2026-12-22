@@ -1,12 +1,12 @@
 import {hashToken,newToken} from '../invitations/handler.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i,token=/^[a-f0-9]{64}$/;
 const owners=new Set(['admin.summary','admin.create_type','admin.close_type','admin.open','admin.close','admin.check_in','admin.void_order']);
-const guests=new Set(['guest.catalog','guest.order','guest.receipt']);
+const guests=new Set(['guest.catalog','guest.order','guest.receipt','guest.sandbox_checkout','guest.sandbox_receipt']);
 export function validType(d){
  const name=typeof d.name==='string'?d.name.trim():'';
  return name.length>=1&&name.length<=80&&Number.isInteger(d.price_cents)&&d.price_cents>=0&&d.price_cents<=1000000&&Number.isInteger(d.capacity)&&d.capacity>=1&&d.capacity<=10000?{name,price_cents:d.price_cents,capacity:d.capacity}:null;
 }
-export function createTicketHandler(db,{origins=['http://localhost:8000']}={}){
+export function createTicketHandler(db,{origins=['http://localhost:8000'],sandbox=null}={}){
  return async req=>{
   const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(origin&&origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
@@ -28,7 +28,7 @@ export function createTicketHandler(db,{origins=['http://localhost:8000']}={}){
     if(!await db.admit('owner:'+user.id,60))return reply({error:'Too many requests'},429);
     if(typeof d.event_id!=='string'||!uuid.test(d.event_id))return reply({error:'Invalid event'},400);
     const summary=await db.summary(d.event_id,user.id);if(!summary)return reply({error:'Event not found'},404);
-    if(d.action==='admin.summary')return reply(summary);
+    if(d.action==='admin.summary'){const payments=db.sandboxDashboard?await db.sandboxDashboard(d.event_id,user.id):null;return reply({...summary,sandbox:payments?{...payments,available:!!sandbox&&payments.account_ready}:null})}
     if(d.action==='admin.create_type'){const details=validType(d);if(!details)return reply({error:'Invalid ticket category'},400);const id=await db.createType(d.event_id,user.id,details);return id?reply({id},201):reply({error:'Category unavailable, duplicate or limit reached'},409)}
     if(d.action==='admin.close_type'){if(typeof d.type_id!=='string'||!uuid.test(d.type_id))return reply({error:'Invalid ticket category'},400);return await db.closeType(d.event_id,user.id,d.type_id)?reply({ok:true}):reply({error:'Category unavailable'},404)}
     if(d.action==='admin.open'){const value=newToken();return await db.storefront(d.event_id,user.id,await hashToken(value))?reply({token:value,mode:'mock'},201):reply({error:'Publish the event first'},409)}
@@ -47,8 +47,27 @@ export function createTicketHandler(db,{origins=['http://localhost:8000']}={}){
    if(typeof d.token!=='string'||!token.test(d.token))return reply({error:'Invalid link'},403);
    const hash=await hashToken(d.token);
    if(!await db.admit('guest:'+hash,20))return reply({error:'Too many requests'},429);
-   if(d.action==='guest.catalog'){const catalog=await db.catalog(hash);return catalog?reply(catalog):reply({error:'Ticket link unavailable'},403)}
+   if(d.action==='guest.catalog'){const catalog=await db.catalog(hash);return catalog?reply({...catalog,sandbox_available:!!sandbox&&await db.sandboxAvailable(hash)}):reply({error:'Ticket link unavailable'},403)}
    if(d.action==='guest.receipt'){const receipt=await db.receipt(hash);return receipt?reply(receipt):reply({error:'Receipt unavailable'},403)}
+   if(d.action==='guest.sandbox_receipt'){
+    if(!db.sandboxReceipt)return reply({error:'Sandbox receipt unavailable'},403);
+    const receipt=await db.sandboxReceipt(hash);return receipt?reply(receipt):reply({error:'Sandbox receipt unavailable'},403);
+   }
+   if(d.action==='guest.sandbox_checkout'){
+    if(!sandbox)return reply({error:'Sandbox checkout is disabled'},503);
+    const allowed=new Set(['action','token','order_token','type_id','quantity','expected_price_cents','sandbox_consent']);
+    if(Object.keys(d).some(k=>!allowed.has(k))||typeof d.order_token!=='string'||!token.test(d.order_token)||d.order_token===d.token||typeof d.type_id!=='string'||!uuid.test(d.type_id)||!Number.isInteger(d.quantity)||d.quantity<1||d.quantity>10||!Number.isInteger(d.expected_price_cents)||d.expected_price_cents<1||d.expected_price_cents>1000000||d.sandbox_consent!==true)return reply({error:'Invalid sandbox order'},400);
+    if(!await db.admit('stripe-test:global',60))return reply({error:'Too many sandbox requests'},429);
+    const orderHash=await hashToken(d.order_token);
+    if(!await db.sandboxAvailable(hash))return reply({error:'Sandbox checkout unavailable'},409);
+    const id=await sandbox.db.reserve(hash,orderHash,d.type_id,d.quantity,d.expected_price_cents);
+    if(!id)return reply({error:'Ticket unavailable, sold out or price changed'},409);
+    try{
+     const result=await sandbox.lifecycle.checkout(id,orderHash);
+     if(result)return reply({mode:'stripe_test',checkout_url:result.url},201);
+    }catch{/* Reservation persists; never claim failure means unpaid. */}
+    return reply({mode:'stripe_test',state:'pending'},202);
+   }
    if(typeof d.order_token!=='string'||!token.test(d.order_token)||d.order_token===d.token||typeof d.type_id!=='string'||!uuid.test(d.type_id)||!Number.isInteger(d.quantity)||d.quantity<1||d.quantity>10||!Number.isInteger(d.expected_price_cents)||d.expected_price_cents<0||d.expected_price_cents>1000000||d.mock_consent!==true)return reply({error:'Invalid test order'},400);
    if(['payment_method','card','card_number','stripe_token'].some(k=>Object.hasOwn(d,k)))return reply({error:'Never submit payment details in test mode'},400);
    const result=await db.order(hash,await hashToken(d.order_token),d.type_id,d.quantity,d.expected_price_cents);

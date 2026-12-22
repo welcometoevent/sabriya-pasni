@@ -25,3 +25,7 @@ verify_jwt = false
 [functions.ticketing]
 # Explicit owner authentication and guest capability validation.
 verify_jwt = false
+
+[functions.stripe-test-webhook]
+# Disabled unless explicitly configured; validates raw provider signature.
+verify_jwt = false
