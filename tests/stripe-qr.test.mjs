@@ -44,3 +44,14 @@ test('checkout diagnostics distinguish sanitized HTTP, network, invalid response
  }
  assert.equal(sandboxFailureCategory(Error('sensitive string')),'internal');
 });
+
+test('Endive Checkout uses the supported card-only parameter and pinned API version',async()=>{
+ const transport=createStripeTestTransport({enabled:true,secretKey:'rk_test_Fake',...urls,fetcher:async(url,opts)=>{
+  assert.equal(opts.headers['Stripe-Version'],'2026-12-16.endive');
+  assert.equal(opts.body.get('allowed_payment_method_types[0]'),'card');
+  assert.equal(opts.body.has('payment_method_types[0]'),false);
+  assert.equal(opts.body.has('payment_method_types'),false);
+  return Response.json({id:session,livemode:false,url:'https://checkout.stripe.com/c/pay/cs_test_FakeSession'});
+ }});
+ await transport.createCheckout(quote);
+});

@@ -1,10 +1,12 @@
-// Isolated, unregistered Stripe test transport; no checkout route invokes it.
-// A future server-owned persisted reservation must supply the quote and account.
+// Isolated Stripe sandbox transport; never accepts live credentials.
+// A server-owned persisted reservation must supply the quote and account.
 // Never accept these fields directly from a buyer or trust a browser return for fulfillment.
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const accountPattern=/^acct_[A-Za-z0-9]+$/;
 const sessionPattern=/^cs_test_[A-Za-z0-9_]+$/;
 const ascii=new TextEncoder();
+// Match the configured sandbox webhook version; avoid account-default drift.
+const stripeApiVersion='2026-12-16.endive';
 export class StripeTestTransportError extends Error {
  constructor(category,status=null){super('Stripe sandbox transport failed');this.name='StripeTestTransportError';this.category=category;this.status=status;}
 }
@@ -28,7 +30,7 @@ export function buildStripeTestCheckout(quote,{successUrl,cancelUrl}){
   const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.hash)throw Error('Use a trusted HTTPS return URL without capabilities');
  }
  const params=new URLSearchParams({
-  mode:'payment','payment_method_types[0]':'card','line_items[0][price_data][currency]':'usd',
+  mode:'payment','allowed_payment_method_types[0]':'card','line_items[0][price_data][currency]':'usd',
   'line_items[0][price_data][product_data][name]':quote.name,
   'line_items[0][price_data][unit_amount]':String(quote.unit_cents),
   'line_items[0][quantity]':String(quote.quantity),success_url:successUrl,cancel_url:cancelUrl,
@@ -42,14 +44,14 @@ export function createStripeTestTransport({enabled=false,secretKey,successUrl,ca
  if(enabled!==true||typeof secretKey!=='string'||!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(secretKey)||typeof fetcher!=='function')throw Error('Stripe test transport disabled or unconfigured');
  return Object.freeze({async createCheckout(quote){
   let params;try{params=buildStripeTestCheckout(quote,{successUrl,cancelUrl})}catch{throw new StripeTestTransportError('quote')}
-  let response;try{response=await fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':quote.account_id,'Idempotency-Key':'wte-test-checkout-'+quote.reservation_id,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)})}catch{throw new StripeTestTransportError('network')}
+  let response;try{response=await fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':quote.account_id,'Stripe-Version':stripeApiVersion,'Idempotency-Key':'wte-test-checkout-'+quote.reservation_id,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)})}catch{throw new StripeTestTransportError('network')}
   if(!response.ok)throw new StripeTestTransportError('http',response.status);
   let data,url;try{data=await response.json();url=new URL(data.url)}catch{throw new StripeTestTransportError('response')}
   if(data.livemode!==false||!sessionPattern.test(data.id)||url.origin!=='https://checkout.stripe.com'||url.username||url.password)throw new StripeTestTransportError('response');
   return {session_id:data.id,url:url.href,mode:'test'};
  },async retrieveCheckout(account,session){
   if(!accountPattern.test(account)||!sessionPattern.test(session))throw Error('Invalid sandbox identifiers');
-  const response=await fetcher('https://api.stripe.com/v1/checkout/sessions/'+encodeURIComponent(session),{method:'GET',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':account},signal:AbortSignal.timeout(10000)});
+  const response=await fetcher('https://api.stripe.com/v1/checkout/sessions/'+encodeURIComponent(session),{method:'GET',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':account,'Stripe-Version':stripeApiVersion},signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error('Stripe sandbox lookup failed');
   const data=await response.json();
   if(data?.livemode!==false||data.id!==session||data.object!=='checkout.session')throw Error('Untrusted sandbox lookup');
