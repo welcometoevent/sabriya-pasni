@@ -33,7 +33,7 @@ test('owner only sandbox dashboard with availability distinct from account readi
 test('environment config fails closed, requires test keys and exact trusted return origin',()=>{
  const admin={rpc:()=>{},from:()=>{}},fetcher=async()=>{throw Error('no network')},env={WTE_STRIPE_SANDBOX_ENABLED:'true',WTE_STRIPE_RETURN_ORIGIN:'https://stage.example.invalid',WTE_STRIPE_TEST_SECRET_KEY:'sk_test_Fake',WTE_STRIPE_TEST_WEBHOOK_SECRET:'whsec_Fake'};
  const make=x=>configureStripeSandbox(k=>({...env,...x})[k],admin,['https://stage.example.invalid'],fetcher);
- assert.equal(make({WTE_STRIPE_SANDBOX_ENABLED:'false'}),null);assert.ok(make({}));for(const x of [{WTE_STRIPE_TEST_SECRET_KEY:'sk_live_fake'},{WTE_STRIPE_RETURN_ORIGIN:'https://other.invalid'},{WTE_STRIPE_RETURN_ORIGIN:'https://stage.example.invalid/foo'},{WTE_STRIPE_TEST_WEBHOOK_SECRET:''}])assert.throws(()=>make(x));
+ assert.equal(make({WTE_STRIPE_SANDBOX_ENABLED:'false'}),null);assert.ok(make({}));assert.ok(make({WTE_STRIPE_TEST_SECRET_KEY:'rk_test_Fake'}));for(const x of [{WTE_STRIPE_TEST_SECRET_KEY:'rk_live_fake'},{WTE_STRIPE_TEST_SECRET_KEY:'pk_test_fake'},{WTE_STRIPE_TEST_SECRET_KEY:'sk_live_fake'},{WTE_STRIPE_RETURN_ORIGIN:'https://other.invalid'},{WTE_STRIPE_RETURN_ORIGIN:'https://stage.example.invalid/foo'},{WTE_STRIPE_TEST_WEBHOOK_SECRET:''}])assert.throws(()=>make(x));
 });
 test('webhook disabled or raw signed body delegated; malformed and oversized body denied',async()=>{
  const send=(handler,body,headers={})=>handler(new Request('http://localhost/webhook',{method:'POST',headers:{'content-type':'application/json','stripe-signature':'signature',...headers},body}));

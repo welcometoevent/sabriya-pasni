@@ -20,3 +20,14 @@ test('Stripe quote enforces minimum USD card order total, not per-ticket price',
  assert.throws(()=>buildStripeTestCheckout({...quote,unit_cents:24,quantity:2,fee_cents:0},urls));
  assert.equal(buildStripeTestCheckout({...quote,unit_cents:25,quantity:2,fee_cents:0},urls).get('line_items[0][price_data][unit_amount]'),'25');
 });
+
+test('restricted sandbox key can create and retrieve checkout; live and publishable keys stay rejected',async()=>{
+ let calls=0;
+ const fetcher=async(url,opts)=>{calls++;assert.equal(opts.headers.Authorization,'Bearer rk_test_Fake');return Response.json(opts.method==='POST'?{id:session,livemode:false,url:'https://checkout.stripe.com/c/pay/cs_test_FakeSession'}:{id:session,livemode:false,object:'checkout.session'})};
+ const config={enabled:true,...urls,fetcher};
+ const t=createStripeTestTransport({...config,secretKey:'rk_test_Fake'});
+ await t.createCheckout(quote);await t.retrieveCheckout(account,session);
+ assert.equal(calls,2);
+ for(const key of ['rk_live_Fake','sk_live_Fake','pk_test_Fake','rk_test_'])assert.throws(()=>createStripeTestTransport({...config,secretKey:key}));
+ assert.equal(calls,2);
+});

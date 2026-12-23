@@ -31,7 +31,7 @@ export function buildStripeTestCheckout(quote,{successUrl,cancelUrl}){
  return params;
 }
 export function createStripeTestTransport({enabled=false,secretKey,successUrl,cancelUrl,fetcher}={}){
- if(enabled!==true||typeof secretKey!=='string'||!/^sk_test_[A-Za-z0-9]+$/.test(secretKey)||typeof fetcher!=='function')throw Error('Stripe test transport disabled or unconfigured');
+ if(enabled!==true||typeof secretKey!=='string'||!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(secretKey)||typeof fetcher!=='function')throw Error('Stripe test transport disabled or unconfigured');
  return Object.freeze({async createCheckout(quote){
   const params=buildStripeTestCheckout(quote,{successUrl,cancelUrl});
   const response=await fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':quote.account_id,'Idempotency-Key':'wte-test-checkout-'+quote.reservation_id,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)});
