@@ -1,4 +1,5 @@
 import {hashToken,newToken} from '../invitations/handler.mjs';
+import {meetsSandboxMinimum} from '../_shared/stripe-test.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i,token=/^[a-f0-9]{64}$/;
 const owners=new Set(['admin.summary','admin.create_type','admin.close_type','admin.open','admin.close','admin.check_in','admin.void_order']);
 const guests=new Set(['guest.catalog','guest.order','guest.receipt','guest.sandbox_checkout','guest.sandbox_receipt']);
@@ -58,6 +59,7 @@ export function createTicketHandler(db,{origins=['http://localhost:8000'],sandbo
     if(!sandbox)return reply({error:'Sandbox checkout is disabled'},503);
     const allowed=new Set(['action','token','order_token','type_id','quantity','expected_price_cents','sandbox_consent']);
     if(Object.keys(d).some(k=>!allowed.has(k))||typeof d.order_token!=='string'||!token.test(d.order_token)||d.order_token===d.token||typeof d.type_id!=='string'||!uuid.test(d.type_id)||!Number.isInteger(d.quantity)||d.quantity<1||d.quantity>10||!Number.isInteger(d.expected_price_cents)||d.expected_price_cents<1||d.expected_price_cents>1000000||d.sandbox_consent!==true)return reply({error:'Invalid sandbox order'},400);
+    if(!meetsSandboxMinimum(d.expected_price_cents,d.quantity))return reply({error:'Sandbox card checkout requires a total of at least $0.50'},400);
     if(!await db.admit('stripe-test:global',60))return reply({error:'Too many sandbox requests'},429);
     const orderHash=await hashToken(d.order_token);
     if(!await db.sandboxAvailable(hash))return reply({error:'Sandbox checkout unavailable'},409);

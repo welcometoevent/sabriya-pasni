@@ -1,9 +1,10 @@
-// Server-only adapter; deliberately not instantiated by deployed edge functions.
+// Server-only adapter; used only when explicitly configured.
+import {meetsSandboxMinimum} from './stripe-test.mjs';
 export function createStripeTestDb(admin){
  if(!admin||typeof admin.rpc!=='function'||typeof admin.from!=='function')throw Error('Service database required');
  async function rpc(name,args){const {data,error}=await admin.rpc(name,args);if(error)throw Error('Sandbox database operation failed');return data}
  return Object.freeze({
-  reserve:(storeHash,tokenHash,type,quantity,price)=>rpc('stripe_test_reserve',{p_store_hash:storeHash,p_token_hash:tokenHash,p_type:type,p_quantity:quantity,p_expected_price:price}),
+  reserve:(storeHash,tokenHash,type,quantity,price)=>!meetsSandboxMinimum(price,quantity)?Promise.resolve(null):rpc('stripe_test_reserve',{p_store_hash:storeHash,p_token_hash:tokenHash,p_type:type,p_quantity:quantity,p_expected_price:price}),
   claim:(id,hash)=>rpc('stripe_test_claim',{p_id:id,p_hash:hash}),
   bind:(id,session)=>rpc('stripe_test_bind',{p_id:id,p_session:session}),
   async resume(id,hash){

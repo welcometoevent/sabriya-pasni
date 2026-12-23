@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createTicketHandler} from '../supabase/functions/ticketing/handler.mjs';
 import {hashToken} from '../supabase/functions/invitations/handler.mjs';
 import {configureStripeSandbox} from '../supabase/functions/_shared/stripe-test-config.mjs';
+import {createStripeTestDb} from '../supabase/functions/_shared/stripe-test-db.mjs';
 import {createStripeWebhookHandler} from '../supabase/functions/_shared/stripe-test-webhook.mjs';
 const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',token='a'.repeat(64),order='b'.repeat(64);
 const purchase={action:'guest.sandbox_checkout',token,order_token:order,type_id:id,quantity:2,expected_price_cents:2500,sandbox_consent:true};
@@ -41,4 +42,21 @@ test('webhook disabled or raw signed body delegated; malformed and oversized bod
  const raw=' { "test": "é" } ';assert.equal((await send(handler,raw)).status,200);assert.deepEqual(args,[raw,'signature']);
  assert.equal((await send(handler,'x'.repeat(262145))).status,413);
  assert.equal((await send(handler,'{}',{'content-type':'text/plain'})).status,415);
+});
+
+test('USD card checkout rejects sub-minimum totals before reserving inventory',async()=>{
+ const f=fixture();
+ const low=await f.send({...purchase,quantity:2,expected_price_cents:24});
+ assert.equal(low.status,400);assert.equal(f.calls.length,0);
+ assert.match((await low.json()).error,/\$0\.50/);
+ const exact=await f.send({...purchase,quantity:2,expected_price_cents:25});
+ assert.equal(exact.status,201);assert.equal(f.calls.length,1);
+});
+
+test('service adapter does not reserve a sub-minimum USD card order',async()=>{
+ const calls=[],db=createStripeTestDb({from:()=>{},rpc:async(...args)=>{calls.push(args);return {data:id}}});
+ assert.equal(await db.reserve(token,order,id,2,24),null);
+ assert.equal(calls.length,0);
+ assert.equal(await db.reserve(token,order,id,2,25),id);
+ assert.equal(calls.length,1);
 });

@@ -147,3 +147,9 @@ Base 2befaef7712aa9d3be3d4f232337409e6c8e1010; Sprint 6D run 51085691176 passed 
 - Base: d50d1deb6f2e2c6c8d9083e4a8bcd6269149fe8d, CI 51148228062 passed. Sprint 8B real verified email and one reminder delivered; both callbacks correlated, gates closed, see PR #2. No production changes.
 - Current Twilio trial restrictions prevent custom SMS body testing with the live-style Messaging Service adapter. Added standalone no-cost test-credential probe with fixed synthetic/magic destinations, no live credentials or connection to app data, no retry; three fake-transport unit tests. No actual Twilio requests, account, phone number, spend, sender registration, or real SMS.
 - Actual provider simulation needs a user-created free Twilio account/test credentials. Real Messaging Service and STOP callback validation need registered sender, approval and provider setup. Retain SMS disabled and do not block unrelated Stripe sandbox work.
+
+## Sprint 8D.1 — Stripe sandbox preparation (2026-12-23)
+- Base d0271813400e5a51a1f3f14b5b214078e7def5e7; acceptance run 51154812832 passed unit, twelve database fixtures, local HTTP and browser journey.
+- Prevented USD card test orders below $0.50 total from creating a reservation through the checkout API or adapter; transport independently rejects sub-minimum quotes. Guest checkout button follows order total. Mock/free orders unchanged. Stripe minimum assumes USD settlement; verify connected-account currency before sandbox rehearsal (https://docs.stripe.com/currencies).
+- Existing Stripe reservation, webhook reconciliation, receipt and check-in implementation retained. Stripe account onboarding, credentials, signed test callbacks and actual external Checkout remain pending; no payment or production activity authorized.
+- 119 local tests passed, including three new minimum-total regressions; full isolated CI rerun required.

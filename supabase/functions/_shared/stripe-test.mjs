@@ -5,12 +5,14 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const accountPattern=/^acct_[A-Za-z0-9]+$/;
 const sessionPattern=/^cs_test_[A-Za-z0-9_]+$/;
 const ascii=new TextEncoder();
+// USD card payments, assuming USD settlement. Free/mock orders use separate flows.
+export const meetsSandboxMinimum=(unit,quantity)=>Number.isInteger(unit)&&Number.isInteger(quantity)&&unit>=1&&quantity>=1&&unit*quantity>=50;
 export function feePreview(totalCents,basisPoints=0){
  if(!Number.isSafeInteger(totalCents)||totalCents<0||totalCents>10000000||!Number.isInteger(basisPoints)||basisPoints<0||basisPoints>10000)throw Error('Invalid fee quote');
  return Math.floor((totalCents*basisPoints+5000)/10000);
 }
 function validQuote(q){
- return q&&uuid.test(q.reservation_id)&&accountPattern.test(q.account_id)&&typeof q.name==='string'&&q.name.trim().length>0&&q.name.length<=80&&Number.isInteger(q.unit_cents)&&q.unit_cents>=1&&q.unit_cents<=1000000&&Number.isInteger(q.quantity)&&q.quantity>=1&&q.quantity<=10&&Number.isInteger(q.fee_cents)&&q.fee_cents>=0&&q.fee_cents<=q.unit_cents*q.quantity;
+ return q&&uuid.test(q.reservation_id)&&accountPattern.test(q.account_id)&&typeof q.name==='string'&&q.name.trim().length>0&&q.name.length<=80&&Number.isInteger(q.unit_cents)&&q.unit_cents>=1&&q.unit_cents<=1000000&&Number.isInteger(q.quantity)&&q.quantity>=1&&q.quantity<=10&&meetsSandboxMinimum(q.unit_cents,q.quantity)&&Number.isInteger(q.fee_cents)&&q.fee_cents>=0&&q.fee_cents<=q.unit_cents*q.quantity;
 }
 export function buildStripeTestCheckout(quote,{successUrl,cancelUrl}){
  if(!validQuote(quote))throw Error('Invalid server reservation quote');
