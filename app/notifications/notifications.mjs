@@ -28,4 +28,4 @@ el('schedule').onsubmit=async e=>{
  catch(e){status(e.message+' Retry with the same settings to avoid duplicate schedules.',true)}
  finally{submitting=false;controls.forEach(c=>c.disabled=false);await refresh()}
 };
-try{db=await connect();const {data:{user}}=await db.auth.getUser();if(!user)throw Error('Sign in from My events first.');owner=user.id;db.auth.onAuthStateChange((_,session)=>{if(session?.user.id!==owner){epoch++;owner=null;el('workspace').hidden=true;el('history').replaceChildren();el('heading').textContent='Event notifications';el('schedule').reset();keys={};status('Sign in again.')}});await refresh()}catch(e){status(e.message,true)}
+try{db=await connect();const {data:{user}}=await db.auth.getUser();if(!user)throw Error('Sign in from My events first.');owner=user.id;db.auth.onAuthStateChange((authEvent,session)=>{if(authEvent==='PASSWORD_RECOVERY'||session?.user?.id!==owner){epoch++;owner=null;event=null;el('workspace').hidden=true;el('history').replaceChildren();el('heading').textContent='Event notifications';el('schedule').reset();keys={};status('Sign in again.')}});await refresh()}catch(e){status(e.message,true)}

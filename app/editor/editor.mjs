@@ -24,9 +24,9 @@ async function initialize(){
  try{
  if(!id||!validId.test(id))throw Error('Choose an event from My events.');
  db=await connect();const auth=await db.auth.getUser();if(!auth.data.user)throw Error('Sign in from My events first.');user=auth.data.user;
- db.auth.onAuthStateChange((_,session)=>{if(session?.user?.id!==user?.id){event=null;el('workspace').hidden=true;el('guestLink').hidden=true;el('editor').reset();el('preview').replaceChildren();photoClear();existingImage=null;notice('Session changed. Return to My events and sign in again.',true)}});
+ db.auth.onAuthStateChange((authEvent,session)=>{if(authEvent==='PASSWORD_RECOVERY'||session?.user?.id!==user?.id){event=null;user=null;photoVersion++;el('workspace').hidden=true;el('guestLink').hidden=true;el('editor').reset();el('preview').replaceChildren();photoClear();existingImage=null;notice('Session changed. Return to My events and sign in again.',true)}});
  const result=await db.from('events').select('id,title,venue,description,starts_at,timezone,status,access_mode,template_id,accent_color,font_key,cover_path,shared_max_guests').eq('id',id).eq('owner_id',user.id).maybeSingle();
- if(result.error||!result.data)throw Error('Event not found or unavailable.');const current=await db.auth.getUser();if(current.data.user?.id!==user.id)throw Error('Session changed.');event=result.data;
+ if(result.error||!result.data)throw Error('Event not found or unavailable.');const current=await db.auth.getUser();if(!user||current.data.user?.id!==user.id)throw Error('Session changed.');event=result.data;
  if(['archived','cancelled'].includes(event.status))throw Error('This event is no longer active.');
  el('cancelEvent').hidden=event.status!=='published';
  const d=designOf(event);selected=d.template_id;

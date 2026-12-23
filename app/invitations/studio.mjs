@@ -57,8 +57,9 @@ function render(){
 async function init(){
  try{db=await connect()}catch(e){msg('loginMessage',e.message);el('signIn').disabled=true;return}
  if(!eventId){msg('loginMessage','Select an event from My events.');el('signIn').disabled=true;return}
- const {data:{user}}=await db.auth.getUser();activeUser=user?.id||null;display(!!user);if(user)await load();
- db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(activeUser&&session?.user?.id!==activeUser))clearSession()});
+ const {data:{user}}=await db.auth.getUser();activeUser=user?.id||null;display(!!user);
+ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'||event==='SIGNED_OUT'||(activeUser&&session?.user?.id!==activeUser))clearSession()});
+ if(user)await load();
  el('loginForm').onsubmit=async e=>{e.preventDefault();el('signIn').disabled=true;try{const {data,error}=await db.auth.signInWithPassword({email:el('email').value.trim(),password:el('password').value});if(error)throw Error('Sign in failed.');el('password').value='';activeUser=data.user.id;epoch++;display(true);await load()}catch(e){msg('loginMessage',e.message)}finally{el('signIn').disabled=false}};
  el('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){msg('listMessage','Unable to sign out.');return}clearSession()};
  el('createForm').onsubmit=async e=>{e.preventDefault();el('createBtn').disabled=true;el('created').classList.add('hidden');lastLink='';try{

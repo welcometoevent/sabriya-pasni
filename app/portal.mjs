@@ -1,5 +1,9 @@
 import {connect,el,dateLabel} from './runtime.mjs';
-let db,user=null,recovering=false;
+import {RECOVERY_KEY,recoveryRedirect,recoveryIntent,validNewPassword} from './auth-safety.mjs';
+let db,user=null,recoveryOwner=null,authBusy=false,sessionEpoch=0,passwordUpdated=false;
+const incomingRecovery=recoveryIntent(location.href);
+const marker=()=>{try{return sessionStorage.getItem(RECOVERY_KEY)}catch{return null}};
+const setMarker=value=>{try{if(value)sessionStorage.setItem(RECOVERY_KEY,value);else sessionStorage.removeItem(RECOVERY_KEY)}catch{}};
 const msg=(id,t,err=false)=>{el(id).textContent=t;el(id).className='notice '+(err?'error':'success')};
 const buttons=()=>el('authForm').querySelectorAll('button');
 function view(){
@@ -10,9 +14,9 @@ function view(){
 }
 async function refresh(){
  if(!user)return;
- const owner=user.id;
+ const owner=user.id,epoch=sessionEpoch;
  const {data,error}=await db.from('events').select('id,title,slug,status,starts_at,timezone,venue').eq('owner_id',owner).order('created_at',{ascending:false});
- if(user?.id!==owner)return;
+ if(user?.id!==owner||epoch!==sessionEpoch)return;
  if(error){msg('listMsg','Could not load events.',true);return}
  const box=el('events');box.replaceChildren();
  for(const ev of data){
@@ -34,34 +38,77 @@ async function refresh(){
  msg('listMsg',data.length?data.length+' event(s)':'No events yet. Create your first one!');
 }
 async function signIn(e){
- e.preventDefault();buttons().forEach(x=>x.disabled=true);
+ e.preventDefault();if(authBusy||recoveryOwner)return;authBusy=true;buttons().forEach(x=>x.disabled=true);
  try{const {data,error}=await db.auth.signInWithPassword({email:el('email').value.trim(),password:el('password').value});
  if(error)throw Error('Sign in failed. Check your credentials.');user=data.user;el('password').value='';view();await refresh()}
- catch(e){msg('authMsg',e.message,true)}finally{buttons().forEach(x=>x.disabled=false)}
+ catch(e){msg('authMsg',e.message,true)}finally{authBusy=false;buttons().forEach(x=>x.disabled=false)}
 }
 async function signup(){
- if(!el('authForm').reportValidity())return;
- buttons().forEach(x=>x.disabled=true);
- try{const {data,error}=await db.auth.signUp({email:el('email').value.trim(),password:el('password').value,options:{emailRedirectTo:new URL('./',location.href).href}});
+ if(authBusy||recoveryOwner||!el('authForm').reportValidity())return;
+ if(!validNewPassword(el('password').value)){msg('authMsg','Choose a password of 12 to 128 characters.',true);return}
+ authBusy=true;buttons().forEach(x=>x.disabled=true);
+ try{const {data,error}=await db.auth.signUp({email:el('email').value.trim(),password:el('password').value,options:{emailRedirectTo:recoveryRedirect(location.origin)}});
  if(error)throw Error('Unable to create account.');
  el('password').value='';msg('authMsg','Check your email for confirmation.');if(data.session){user=data.user;view();await refresh()}}
- catch(e){msg('authMsg',e.message,true)}finally{buttons().forEach(x=>x.disabled=false)}
+ catch(e){msg('authMsg',e.message,true)}finally{authBusy=false;buttons().forEach(x=>x.disabled=false)}
+}
+function clearRecovery(){
+ recoveryOwner=null;passwordUpdated=false;setMarker(null);
+ el('recoveryForm').reset();el('recoveryForm').hidden=true;el('authForm').hidden=false;
+ el('recoverySave').textContent='Update password';el('recoveryPassword').disabled=false;buttons().forEach(x=>x.disabled=false);
+}
+function showRecovery(owner){
+ if(recoveryOwner===owner)return;
+ sessionEpoch++;user=null;view();recoveryOwner=owner;passwordUpdated=false;setMarker(owner);
+ el('authForm').hidden=true;el('recoveryForm').hidden=false;el('recoveryForm').reset();el('recoveryPassword').disabled=false;
+ el('recoverySave').textContent='Update password';msg('authMsg','Choose a new password of 12 to 128 characters.');
+}
+async function leaveRecovery(message,scope="global"){
+ if(authBusy)return;
+ authBusy=true;el('recoverySave').disabled=true;el('cancelRecovery').disabled=true;
+ try{
+  const {error}=await db.auth.signOut({scope});if(error)throw error;
+  sessionEpoch++;user=null;clearRecovery();view();msg('authMsg',message);
+ }catch{msg('authMsg','Unable to end the recovery session. Try again before signing in.',true)}
+ finally{authBusy=false;el('recoverySave').disabled=false;el('cancelRecovery').disabled=false}
+}
+async function finishRecovery(e){
+ e.preventDefault();if(authBusy||!recoveryOwner)return;
+ if(passwordUpdated){await leaveRecovery('Password updated. Sign in again.');return}
+ const owner=recoveryOwner,epoch=sessionEpoch,password=el('recoveryPassword').value;
+ if(!validNewPassword(password)){msg('authMsg','Choose a password of 12 to 128 characters.',true);return}
+ authBusy=true;el('recoverySave').disabled=true;el('cancelRecovery').disabled=true;
+ try{
+  const {data,error}=await db.auth.getUser();
+  if(error||data.user?.id!==owner||epoch!==sessionEpoch||recoveryOwner!==owner)throw Error('Recovery session changed.');
+  const result=await db.auth.updateUser({password});if(result.error)throw result.error;
+  if(epoch!==sessionEpoch||recoveryOwner!==owner)return;
+  passwordUpdated=true;el('recoveryPassword').value='';el('recoveryPassword').disabled=true;el('recoverySave').textContent='Sign out and continue';
+ }catch{msg('authMsg','Unable to update password. Request a new link if this one has expired.',true)}
+ finally{authBusy=false;el('recoverySave').disabled=false;el('cancelRecovery').disabled=false}
+ if(passwordUpdated)await leaveRecovery('Password updated. Sign in again.');
 }
 async function init(){
  try{db=await connect()}catch(e){el('configuration').textContent=e.message;buttons().forEach(x=>x.disabled=true);return}
  el('authForm').addEventListener('submit',signIn);
  el('signup').onclick=signup;
- el('reset').onclick=async()=>{if(!el('email').reportValidity())return;try{
- const {error}=await db.auth.resetPasswordForEmail(el('email').value.trim(),{redirectTo:new URL('./',location.href).href});
- if(error)throw error;msg('authMsg','If eligible, a password reset email will arrive shortly.')
- }catch{msg('authMsg','Unable to request password reset.',true)}};
+ el('reset').onclick=async()=>{
+  if(authBusy||recoveryOwner||!el('email').reportValidity())return;
+  authBusy=true;buttons().forEach(x=>x.disabled=true);
+  try{await db.auth.resetPasswordForEmail(el('email').value.trim(),{redirectTo:recoveryRedirect(location.origin)})}catch{}
+  finally{msg('authMsg','If eligible, a password reset email will arrive shortly.');authBusy=false;buttons().forEach(x=>x.disabled=false)}
+ };
  db.auth.onAuthStateChange((event,session)=>{
- if(event==='PASSWORD_RECOVERY'){
- recovering=true;
-  // Defer network/UI work out of the auth callback.
-  setTimeout(()=>{user=null;view();el('authForm').hidden=true;const form=document.createElement('form');const label=document.createElement('label');label.textContent='New password';const input=document.createElement('input');input.type='password';input.autocomplete='new-password';input.minLength=8;input.required=true;const save=document.createElement('button');save.textContent='Update password';label.append(input);form.append(label,save);el('auth').append(form);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const {error}=await db.auth.updateUser({password:input.value});if(error)throw error;form.remove();el('authForm').hidden=false;recovering=false;await db.auth.signOut();user=null;view();msg('authMsg','Password updated. Sign in again.')}catch{msg('authMsg','Unable to update password.',true)}finally{save.disabled=false}}},0);
- }else if(event==='SIGNED_OUT'||(user&&session?.user?.id!==user.id)){user=null;view();el('password').value='';msg('authMsg','Session changed. Sign in again.')}
+  if(event==='PASSWORD_RECOVERY'&&session?.user?.id){showRecovery(session.user.id)}
+  else if(event==='SIGNED_OUT'||(recoveryOwner&&session?.user?.id!==recoveryOwner)||(user&&session?.user?.id!==user.id)){
+   sessionEpoch++;user=null;clearRecovery();view();el('password').value='';msg('authMsg','Session changed. Sign in again.')
+  }
  });
+ el('recoveryForm').onsubmit=finishRecovery;
+ el('cancelRecovery').onclick=async()=>{
+  if(authBusy)return;
+  await leaveRecovery('Password reset cancelled. Sign in again.','local')
+ };
  el('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){msg('listMsg','Unable to sign out. Try again.',true);return}user=null;view()};
  el('toggleCreate').onclick=()=>el('create').classList.toggle('hidden');
  el('title').oninput=()=>{if(!el('slug').dataset.edited)el('slug').value=el('title').value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g,'').trim().replace(/\s+/g,'-').slice(0,80)};
@@ -72,6 +119,12 @@ async function init(){
   if(error)throw Error('Could not create event. Check the details and try another URL name.');
   el('eventForm').reset();el('slug').dataset.edited='';msg('createMsg','Draft event created.');await refresh()
  }catch(err){msg('createMsg',err.message,true)}finally{el('save').disabled=false}};
- const {data:{user:current}}=await db.auth.getUser();if(recovering||location.hash.includes('type=recovery'))return;user=current;view();buttons().forEach(x=>x.disabled=false);if(user)await refresh()
+ const {data:{user:current},error}=await db.auth.getUser();
+ if(recoveryOwner){if(error||current?.id!==recoveryOwner){clearRecovery();user=null;view();msg('authMsg','Recovery session expired. Request another link.',true)}return}
+ if(marker()&&current?.id===marker()&&!error){showRecovery(current.id);return}
+ if(incomingRecovery||marker()){
+  clearRecovery();user=null;view();msg('authMsg','Recovery link is invalid or expired. Request another link.',true);buttons().forEach(x=>x.disabled=false);return
+ }
+ user=error?null:current;view();buttons().forEach(x=>x.disabled=false);if(user)await refresh()
 }
 init().catch(()=>msg('authMsg','Unable to initialize organizer portal.',true));

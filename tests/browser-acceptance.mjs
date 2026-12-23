@@ -144,5 +144,35 @@ try{
 
  await foreign.goto(ticketUrl);await contains(foreign,'#status','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
  console.log('Ticketing browser acceptance passed: category, test sales link, mock checkout, private receipt, revenue, one-time check-in, isolation.');
+ // Extend foreign account checks to every organizer workspace.
+ await foreign.goto(editUrl);await contains(foreign,'#notice','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
+ await foreign.goto(noticeUrl);await contains(foreign,'#status','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
+ // Same-browser sign-out must clear owner content across already-open tabs.
+ const tabSpecs=[[editUrl,'#workspace'],[inviteUrl,'#studio'],[noticeUrl,'#workspace'],[ticketUrl,'#workspace']];
+ const openTabs=[];
+ for(const [url,selector] of tabSpecs){const page=await context.newPage();page.setDefaultTimeout(20000);await page.goto(url);await visible(page,selector);openTabs.push([page,selector])}
+ await owner.goto(origin+'/app/');await visible(owner,'#dashboard');await owner.locator('#logout').click();await visible(owner,'#auth');
+ for(const [page,selector] of openTabs){await page.locator(selector).waitFor({state:'hidden'});await page.close()}
+ assert.equal(await owner.locator('#events article').count(),0);
+ // Test the real local Auth recovery link, without sending mail to any real address.
+ const c=await createUser('browser-recovery');
+ const recoveryContext=await browser.newContext();
+ const recovery=await recoveryContext.newPage();recovery.setDefaultTimeout(20000);
+ const linkData=await http('/auth/v1/admin/generate_link?redirect_to='+encodeURIComponent(origin+'/app/'),{body:{type:'recovery',email:c.email}});
+ const link=new URL(linkData.action_link);
+ assert.ok(['localhost','127.0.0.1'].includes(link.hostname)&&link.port==='54321'&&link.protocol==='http:'&&link.pathname==='/auth/v1/verify','Expected local Auth recovery URL');
+ await recovery.goto(link.href);
+ await visible(recovery,'#recoveryForm');assert.equal(await recovery.locator('#dashboard').isVisible(),false);
+ await recovery.reload();await visible(recovery,'#recoveryForm');assert.equal(await recovery.locator('#dashboard').isVisible(),false);
+ const nextPassword=randomUUID()+'!Aa9';
+ await recovery.locator('#recoveryPassword').fill(nextPassword);await recovery.locator('#recoverySave').click();
+ await contains(recovery,'#authMsg','Password updated. Sign in again.');await visible(recovery,'#authForm');
+ assert.equal(await recovery.locator('#dashboard').isVisible(),false);
+ const oldLogin=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({email:c.email,password:c.password})});
+ assert.equal(oldLogin.ok,false,'Old password remains valid');
+ await signIn(recovery,{email:c.email,password:nextPassword});
+ await recoveryContext.close();
+ console.log('Recovery flow, old-password rejection, new-password login and cross-tab logout passed.');
+
  console.log('Browser acceptance passed: real login, event creation/publication, 5 template previews, RSVP, dual-channel consent, mock reminders, opt-out, two-account isolation, desktop/mobile widths.');
 }finally{await browser.close()}
