@@ -1,4 +1,4 @@
-import {connect,el,dateLabel} from './runtime.mjs';
+import {connect,el,dateLabel,request} from './runtime.mjs';
 import {RECOVERY_KEY,recoveryRedirect,recoveryIntent,validNewPassword} from './auth-safety.mjs';
 let db,user=null,recoveryOwner=null,authBusy=false,sessionEpoch=0,passwordUpdated=false;
 const incomingRecovery=recoveryIntent(location.href);
@@ -10,7 +10,45 @@ function view(){
  el('auth').classList.toggle('hidden',!!user);
  el('dashboard').classList.toggle('hidden',!user);
  el('logout').classList.toggle('hidden',!user);
- if(!user){el('events').replaceChildren();el('eventForm').reset();el('slug').dataset.edited='';el('create').classList.add('hidden');el('createMsg').textContent='';el('listMsg').textContent=''}
+ if(!user){clearPrivacy();el('events').replaceChildren();el('eventForm').reset();el('slug').dataset.edited='';el('create').classList.add('hidden');el('createMsg').textContent='';el('listMsg').textContent=''}
+}
+let privacyGeneration=0,privacyBusy=null;
+function clearPrivacy(){privacyGeneration++;privacyBusy=null;el('privacyPanel').hidden=true;el('privacyRows').replaceChildren();el('privacyStatus').textContent=''}
+async function privacyCall(action,data,owner,epoch){
+ const {data:{session}}=await db.auth.getSession();
+ if(!session||session.user.id!==owner||user?.id!==owner||sessionEpoch!==epoch)throw Error('Session changed.');
+ const result=await request(action,data,session);
+ if(user?.id!==owner||sessionEpoch!==epoch)throw Error('Session changed.');
+ return result;
+}
+async function loadPrivacy(){
+ if(!user||el('privacyPanel').hidden)return;
+ const owner=user.id,epoch=sessionEpoch,generation=++privacyGeneration;
+ el('privacyRows').replaceChildren();msg('privacyStatus','Loading privacy requests…');
+ try{
+  const result=await privacyCall('privacy.list',{},owner,epoch);if(generation!==privacyGeneration)return;
+  const list=result.requests;
+  for(const kind of ['export','deletion']){
+   const record=list.find(r=>r.kind===kind),row=document.createElement('article'),heading=document.createElement('h3'),state=document.createElement('p'),button=document.createElement('button');
+   heading.textContent=kind==='export'?'Account data export':'Account deletion review';
+   state.textContent=record?.state==='requested'?'Request recorded — awaiting manual review':record?.state==='cancelled'?'Request cancelled':'No request submitted';
+   button.type='button';button.className='secondary';button.textContent=record?.state==='requested'?'Cancel request':kind==='export'?'Request export':'Request deletion review';
+   button.onclick=async()=>{
+    if(privacyBusy||generation!==privacyGeneration||user?.id!==owner)return;
+    const cancelling=record?.state==='requested';
+    if(!cancelling&&!confirm(kind==='export'?'Record a request for a reviewed account data export? No export is sent automatically.':'Record a request for account deletion review? This does not delete your account or data automatically.'))return;
+    const lock={};privacyBusy=lock;button.disabled=true;
+    try{
+     if(cancelling)await privacyCall('privacy.cancel',{request_id:record.id},owner,epoch);
+     else await privacyCall('privacy.submit',{kind,confirmation:'REQUEST '+kind.toUpperCase(),expected_id:record?.id??null},owner,epoch);
+     if(generation===privacyGeneration)await loadPrivacy()
+    }catch{if(generation===privacyGeneration)msg('privacyStatus','Unable to update request. Refresh and try again.',true)}
+    finally{if(privacyBusy===lock)privacyBusy=null;button.disabled=false}
+   };
+   row.append(heading,state,button);el('privacyRows').append(row)
+  }
+  el('privacyStatus').textContent='';
+ }catch{if(generation===privacyGeneration)msg('privacyStatus','Unable to load privacy requests. Try again.',true)}
 }
 async function refresh(){
  if(!user)return;
@@ -110,6 +148,7 @@ async function init(){
   await leaveRecovery('Password reset cancelled. Sign in again.','local')
  };
  el('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){msg('listMsg','Unable to sign out. Try again.',true);return}user=null;view()};
+ el('privacyToggle').onclick=()=>{if(!user)return;if(!el('privacyPanel').hidden){clearPrivacy();return}el('privacyPanel').hidden=false;loadPrivacy()};
  el('toggleCreate').onclick=()=>el('create').classList.toggle('hidden');
  el('title').oninput=()=>{if(!el('slug').dataset.edited)el('slug').value=el('title').value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g,'').trim().replace(/\s+/g,'-').slice(0,80)};
  el('slug').oninput=()=>el('slug').dataset.edited='1';

@@ -27,6 +27,9 @@ async function guestEvent(event:any){
 const db={
  async authenticate(jwt:string){const {data,error}=await auth.auth.getUser(jwt);return error?null:data.user},
  async admit(bucket:string,limit:number){return checked(await admin.rpc('platform_admit',{p_bucket:bucket,p_limit:limit}))},
+ async privacyList(owner:string){return checked(await admin.rpc('account_privacy_list',{p_owner:owner}))},
+ async privacySubmit(owner:string,kind:string,expected:string|null){return checked(await admin.rpc('account_privacy_submit',{p_owner:owner,p_kind:kind,p_expected:expected}))},
+ async privacyCancel(owner:string,id:string){return checked(await admin.rpc('account_privacy_cancel',{p_owner:owner,p_id:id}))},
  async ownedEvent(owner:string,id:string){return checked(await admin.from('events').select('id,title,status,starts_at,access_mode').eq('id',id).eq('owner_id',owner).maybeSingle())},
  async list(id:string,offset:number,limit:number){
   // Stable ordering and bounded page size; no unbounded guest query.

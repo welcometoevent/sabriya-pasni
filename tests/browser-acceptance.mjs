@@ -147,6 +147,22 @@ try{
  // Extend foreign account checks to every organizer workspace.
  await foreign.goto(editUrl);await contains(foreign,'#notice','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
  await foreign.goto(noticeUrl);await contains(foreign,'#status','Event not found');assert.equal(await foreign.locator('#workspace').isVisible(),false);
+ // Private request intake must not reveal other organizer requests or delete data.
+ await owner.goto(origin+'/app/');await visible(owner,'#dashboard');await owner.locator('#privacyToggle').click();
+ const deletion=owner.locator('#privacyRows article').filter({hasText:'Account deletion review'});
+ await deletion.getByRole('button',{name:'Request deletion review'}).waitFor();
+ owner.once('dialog',dialog=>dialog.accept());
+ await deletion.getByRole('button',{name:'Request deletion review'}).click();
+ await contains(owner,'#privacyRows article','Request recorded');
+ await foreign.goto(origin+'/app/');await visible(foreign,'#dashboard');await foreign.locator('#privacyToggle').click();
+ const foreignDeletion=foreign.locator('#privacyRows article').filter({hasText:'Account deletion review'});
+ await foreignDeletion.getByText('No request submitted').waitFor();
+ assert.equal(await foreign.locator('#privacyRows article').filter({hasText:'Request recorded'}).count(),0);
+ await deletion.getByRole('button',{name:'Cancel request'}).click();
+ await contains(owner,'#privacyRows article','Request cancelled');
+ await visible(owner,'#events article');
+ assert.equal(await owner.locator('#events article').count(),1);
+ console.log('Privacy request intake, foreign isolation, cancellation and event preservation passed.');
  // Same-browser sign-out must clear owner content across already-open tabs.
  const tabSpecs=[[editUrl,'#workspace'],[inviteUrl,'#studio'],[noticeUrl,'#workspace'],[ticketUrl,'#workspace']];
  const openTabs=[];

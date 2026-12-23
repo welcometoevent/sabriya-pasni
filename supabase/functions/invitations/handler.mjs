@@ -1,6 +1,6 @@
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[a-f0-9]{64}$/;
-const ownerActions = new Set(['admin.list','admin.create','admin.revoke','admin.share','admin.unshare']);
+const ownerActions = new Set(['admin.list','admin.create','admin.revoke','admin.share','admin.unshare','privacy.list','privacy.submit','privacy.cancel']);
 const guestActions = new Set(['guest.view','guest.rsvp','shared.view','shared.rsvp']);
 export async function hashToken(token) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))), x=>x.toString(16).padStart(2,'0')).join('');
@@ -50,6 +50,21 @@ export function createHandler(db,{origins=['http://localhost:8000']}={}) {
     const user=await db.authenticate(auth.slice(7));
     if(!user||!uuid.test(user.id))return reply({error:'Sign in required'},401);
     if(!await db.admit('owner:'+user.id,60))return reply({error:'Too many requests'},429);
+    // Account-scoped privacy intake: do not accept a caller-supplied owner.
+    // These routes never export data, remove records, or invoke providers.
+    if(action==='privacy.list')return reply({requests:await db.privacyList(user.id)});
+    if(action==='privacy.submit'){
+     const {kind,confirmation,expected_id}=input;
+     if(!['export','deletion'].includes(kind)||confirmation!=='REQUEST '+kind.toUpperCase()||
+        (expected_id!=null&&(typeof expected_id!=='string'||!uuid.test(expected_id))))return reply({error:'Confirm a valid privacy request'},400);
+     const record=await db.privacySubmit(user.id,kind,expected_id??null);
+     return record?reply({request:record}):reply({error:'Refresh your privacy requests and try again'},409);
+    }
+    if(action==='privacy.cancel'){
+     if(typeof input.request_id!=='string'||!uuid.test(input.request_id))return reply({error:'Invalid request ID'},400);
+     const record=await db.privacyCancel(user.id,input.request_id);
+     return record?reply({request:record}):reply({error:'Privacy request not found'},404);
+    }
     if(typeof event_id!=='string'||!uuid.test(event_id))return reply({error:'Invalid event'},400);
     const event=await db.ownedEvent(user.id,event_id);
     if(!event)return reply({error:'Event not found'},404);
