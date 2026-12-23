@@ -28,9 +28,9 @@ const guestActions=new Set(['guest.preferences','guest.consent','guest.optout','
 export function createNotificationHandler(db,{origins=['http://localhost:8000']}={}){
  const mode=async()=>db.deliveryMode&&await db.deliveryMode()==='allowlisted-staging'?'allowlisted-staging':'mock';
  return async req=>{
-  const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
+  const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Expose-Headers':'Retry-After'};
   if(origin&&origins.includes(origin))headers['Access-Control-Allow-Origin']=origin;
-  const reply=(b,s=200)=>new Response(JSON.stringify(b),{status:s,headers});
+  const reply=(b,s=200)=>new Response(JSON.stringify(b),{status:s,headers:s===429?{...headers,'Retry-After':'60'}:headers});
   if(origin&&!origins.includes(origin))return reply({error:'Origin not allowed'},403);
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return reply({error:'Method not allowed'},405);

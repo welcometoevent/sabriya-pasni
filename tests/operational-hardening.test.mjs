@@ -12,12 +12,12 @@ for(const [name,factory,action] of [['invitations',createHandler,'admin.list'],[
   const handler=factory({admit:async(...args)=>{calls.push(args);return false},authenticate:async()=>{throw Error('Auth should not run')}});
   const body={action,event_id:id};
   assert.equal((await handler(req(body,{authorization:'Bearer '+'a'.repeat(8193)}))).status,401);assert.deepEqual(calls,[]);
-  const r=await handler(req(body,{authorization:'Bearer fake'}));assert.equal(r.status,429);assert.deepEqual(calls,[['auth:'+name,120]]);
+  const r=await handler(req(body,{authorization:'Bearer fake'}));assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'60');assert.equal(r.headers.get('access-control-expose-headers'),'Retry-After');assert.deepEqual(calls,[['auth:'+name,120]]);
   assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.equal(r.headers.get('referrer-policy'),'no-referrer');
  });
  test(name+' requires exact JSON media type',async()=>{
   const handler=factory({});
-  assert.equal((await handler(req({action},{'Content-Type':'application/jsonp'}))).status,415);
+  const rejected=await handler(req({action},{'Content-Type':'application/jsonp'}));assert.equal(rejected.status,415);assert.equal(rejected.headers.get('retry-after'),null);
   assert.equal((await handler(req({action:'unknown'},{'Content-Type':'Application/JSON; charset=utf-8'}))).status,400);
  });
 }

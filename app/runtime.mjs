@@ -25,6 +25,8 @@ async function api(functionName,action,data,session){
  if(session)headers.Authorization='Bearer '+session.access_token;
  const response=await fetch(endpoint()+'/functions/v1/'+functionName,{method:'POST',headers,body:JSON.stringify({...data,action}),cache:'no-store',referrerPolicy:'no-referrer'});
  const result=await response.json().catch(()=>({}));
+ // Never automatically retry a mutation after throttling.
+ if(response.status===429)throw Error('Too many requests. Wait a minute and try again.');
  if(!response.ok)throw Error(result.error||'Request failed.');
  return result;
 }
