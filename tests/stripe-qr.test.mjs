@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {encodeTicket,decodeTicket} from '../app/tickets/qr.mjs';
-import {feePreview,buildStripeTestCheckout,createStripeTestTransport,verifyStripeTestEvent,classifyStripeTestEvent} from '../supabase/functions/_shared/stripe-test.mjs';
+import {feePreview,buildStripeTestCheckout,createStripeTestTransport,verifyStripeTestEvent,classifyStripeTestEvent,sandboxFailureCategory} from '../supabase/functions/_shared/stripe-test.mjs';
 const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',account='acct_FakeTest',session='cs_test_FakeSession',secret='whsec_fake_test_only',now=1800000000;
 const quote={reservation_id:id,account_id:account,name:'VIP test',unit_cents:2500,quantity:2,fee_cents:125};
 const urls={successUrl:'https://example.invalid/success',cancelUrl:'https://example.invalid/cancel'};
@@ -30,4 +30,17 @@ test('restricted sandbox key can create and retrieve checkout; live and publisha
  assert.equal(calls,2);
  for(const key of ['rk_live_Fake','sk_live_Fake','pk_test_Fake','rk_test_'])assert.throws(()=>createStripeTestTransport({...config,secretKey:key}));
  assert.equal(calls,2);
+});
+
+test('checkout diagnostics distinguish sanitized HTTP, network, invalid response and unknown failures',async()=>{
+ const config={enabled:true,secretKey:'rk_test_Fake',...urls};
+ for(const [fetcher,category] of [
+  [async()=>new Response('secret detail',{status:403}),'http_403'],
+  [async()=>{throw Error('private URL or credential')},'network'],
+  [async()=>Response.json({url:'https://evil.invalid',id:session,livemode:false}),'response']
+ ]){
+  const t=createStripeTestTransport({...config,fetcher});
+  await assert.rejects(t.createCheckout(quote),e=>sandboxFailureCategory(e)===category&&!e.message.includes('secret detail')&&!e.message.includes('private URL'));
+ }
+ assert.equal(sandboxFailureCategory(Error('sensitive string')),'internal');
 });

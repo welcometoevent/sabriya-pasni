@@ -5,6 +5,14 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const accountPattern=/^acct_[A-Za-z0-9]+$/;
 const sessionPattern=/^cs_test_[A-Za-z0-9_]+$/;
 const ascii=new TextEncoder();
+export class StripeTestTransportError extends Error {
+ constructor(category,status=null){super('Stripe sandbox transport failed');this.name='StripeTestTransportError';this.category=category;this.status=status;}
+}
+export function sandboxFailureCategory(error){
+ const allowed=['network','http','response','quote'];
+ if(!(error instanceof StripeTestTransportError)||!allowed.includes(error.category))return 'internal';
+ return error.category==='http'&&Number.isInteger(error.status)&&error.status>=400&&error.status<=599?'http_'+error.status:error.category;
+}
 // USD card payments, assuming USD settlement. Free/mock orders use separate flows.
 export const meetsSandboxMinimum=(unit,quantity)=>Number.isInteger(unit)&&Number.isInteger(quantity)&&unit>=1&&quantity>=1&&unit*quantity>=50;
 export function feePreview(totalCents,basisPoints=0){
@@ -33,11 +41,11 @@ export function buildStripeTestCheckout(quote,{successUrl,cancelUrl}){
 export function createStripeTestTransport({enabled=false,secretKey,successUrl,cancelUrl,fetcher}={}){
  if(enabled!==true||typeof secretKey!=='string'||!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(secretKey)||typeof fetcher!=='function')throw Error('Stripe test transport disabled or unconfigured');
  return Object.freeze({async createCheckout(quote){
-  const params=buildStripeTestCheckout(quote,{successUrl,cancelUrl});
-  const response=await fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':quote.account_id,'Idempotency-Key':'wte-test-checkout-'+quote.reservation_id,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)});
-  if(!response.ok)throw Error('Stripe test checkout request failed');
-  const data=await response.json(),url=new URL(data.url);
-  if(data.livemode!==false||!sessionPattern.test(data.id)||url.origin!=='https://checkout.stripe.com'||url.username||url.password)throw Error('Untrusted checkout response');
+  let params;try{params=buildStripeTestCheckout(quote,{successUrl,cancelUrl})}catch{throw new StripeTestTransportError('quote')}
+  let response;try{response=await fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+secretKey,'Stripe-Account':quote.account_id,'Idempotency-Key':'wte-test-checkout-'+quote.reservation_id,'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)})}catch{throw new StripeTestTransportError('network')}
+  if(!response.ok)throw new StripeTestTransportError('http',response.status);
+  let data,url;try{data=await response.json();url=new URL(data.url)}catch{throw new StripeTestTransportError('response')}
+  if(data.livemode!==false||!sessionPattern.test(data.id)||url.origin!=='https://checkout.stripe.com'||url.username||url.password)throw new StripeTestTransportError('response');
   return {session_id:data.id,url:url.href,mode:'test'};
  },async retrieveCheckout(account,session){
   if(!accountPattern.test(account)||!sessionPattern.test(session))throw Error('Invalid sandbox identifiers');

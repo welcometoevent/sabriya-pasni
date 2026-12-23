@@ -1,5 +1,5 @@
 import {hashToken,newToken} from '../invitations/handler.mjs';
-import {meetsSandboxMinimum} from '../_shared/stripe-test.mjs';
+import {meetsSandboxMinimum,sandboxFailureCategory} from '../_shared/stripe-test.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i,token=/^[a-f0-9]{64}$/;
 const owners=new Set(['admin.summary','admin.create_type','admin.close_type','admin.open','admin.close','admin.check_in','admin.void_order']);
 const guests=new Set(['guest.catalog','guest.order','guest.receipt','guest.sandbox_checkout','guest.sandbox_receipt']);
@@ -68,7 +68,9 @@ export function createTicketHandler(db,{origins=['http://localhost:8000'],sandbo
     try{
      const result=await sandbox.lifecycle.checkout(id,orderHash);
      if(result)return reply({mode:'stripe_test',checkout_url:result.url},201);
-    }catch{/* Reservation persists; never claim failure means unpaid. */}
+    }catch(error){/* Reservation persists; never claim failure means unpaid. */
+     console.warn('Stripe sandbox checkout pending: '+sandboxFailureCategory(error));
+    }
     return reply({mode:'stripe_test',state:'pending'},202);
    }
    if(typeof d.order_token!=='string'||!token.test(d.order_token)||d.order_token===d.token||typeof d.type_id!=='string'||!uuid.test(d.type_id)||!Number.isInteger(d.quantity)||d.quantity<1||d.quantity>10||!Number.isInteger(d.expected_price_cents)||d.expected_price_cents<0||d.expected_price_cents>1000000||d.mock_consent!==true)return reply({error:'Invalid test order'},400);
