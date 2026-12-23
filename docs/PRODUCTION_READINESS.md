@@ -1,6 +1,6 @@
 # Welcome To Event — production release gates and operating runbook
 
-Status: engineering checkpoint only. Main remains the original production baseline; no release approval, provider connection or deployment. This is not a claim of regulatory compliance or completed independent security assessment.
+Status: engineering checkpoint only. Main remains the original production baseline; hosted staging exists with limited synthetic provider rehearsals. No commercial production release approval. This is not a claim of regulatory compliance or completed independent security assessment.
 
 ## Environment separation and release order
 
@@ -26,16 +26,18 @@ Suggested triage (initial defaults, adjust after staging load measurements):
 - Repeated admission saturation or 429: review perimeter traffic and capacity; do not simply increase limits. The fixed auth and sandbox lanes are shared budgets and can be saturated by abusive callers. Add external perimeter protection before public launch.
 - Credential/security incident: disable relevant feature, secure evidence without guest PII, rotate affected secret, revoke sessions/capabilities as appropriate, verify access and restore from known-good release. Escalate to owner and appropriate response contact.
 
-## Mandatory launch evidence tracker
+## Mandatory launch evidence tracker (Sprint 9E review, 2026-12-23)
 
-| Gate | Evidence required | Status at Sprint 6A start |
+| Gate | Evidence required | Current status |
 |---|---|---|
-| Isolated CI | unit, DB, local HTTP and browser | Sprint 5D passed; Sprint 6A rerun required |
-| Hosted staging | dedicated domain/project, real auth and network checks | blocked — not provisioned |
-| Backup/restore | legacy export, verified private restore, recovery exercise | blocked — source archive only |
-| Threat model + independent security review | auth, tenant isolation, service secrets, abuse and dependency tests | open |
-| Provider sandbox | controlled Stripe and notification acceptance | blocked — no provider accounts/credentials |
+| Isolated CI | unit, DB, local HTTP and browser | 9D run 51450591547 passed; 9E scope contract passed read-only on staging, CI pending |
+| Hosted staging | dedicated domain/project, real auth and network checks | separate project and hosted staging exist; latest frontend and Edge deployment, real hosted auth and headers pending |
+| Backup/restore | legacy export, verified private restore, recovery exercise | synthetic core RSVP restore passed; legacy database export/full restore and storage/Auth coverage pending |
+| Threat model + independent security review | auth, tenant isolation, service secrets, abuse and dependency tests | catalog access and isolation regressions passed; perimeter and independent review open |
+| Provider sandbox | controlled Stripe and notification acceptance | allowlisted email and Stripe sandbox happy path previously verified; SMS, replay/outage and reconciliation gates open |
 | Privacy/legal/operations | retention/deletion, terms, consent, support, fees/tax/refund policy | open |
 | Production release | explicit owner approval, reviewed config and rollback plan | blocked |
 
 No secret values or guest data belong in this document.
+
+See [Sprint 9E recovery scope and staged release checklist](SPRINT9E_RECOVERY_RELEASE.md) for the explicit table inventory, restore boundaries and owner decisions.
