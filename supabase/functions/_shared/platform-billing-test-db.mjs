@@ -10,6 +10,15 @@ export function createPlatformBillingTestDb(admin){
    const attempt=await result(admin.from('platform_billing_test_attempts').select('state').eq('owner_id',owner).maybeSingle());
    return {mode:'stripe_test',active_plan:'free_rsvp',paid_entitlement:false,checkout_available:customer?.enabled===true&&!!offer&&!attempt,offer:customer?.enabled===true&&offer?{offer_version:offer.offer_version,price_cents:offer.price_cents,currency:offer.currency,interval:offer.interval}:null,attempt_state:attempt?.state??null};
   },
+  async binding(owner){
+   const customer=await result(admin.from('platform_billing_test_customers').select('customer_id,enabled').eq('owner_id',owner).maybeSingle());
+   if(customer?.enabled!==true)return null;
+   const a=await result(admin.from('platform_billing_test_attempts').select('request_id,owner_id,customer_id,offer_id,offer_version,state,session_id,subscription_id').eq('owner_id',owner).maybeSingle());
+   if(!a||a.owner_id!==owner||a.customer_id!==customer.customer_id||!['open','review'].includes(a.state)||!a.session_id)return null;
+   const offer=await result(admin.from('platform_billing_test_offers').select('price_id,price_cents,currency,interval').eq('offer_id',a.offer_id).eq('offer_version',a.offer_version).maybeSingle());
+   return offer?{...a,...offer}:null;
+  },
+  bindSubscription:(owner,request,session,customer,subscription)=>rpc('platform_billing_test_bind_subscription',{p_owner:owner,p_request:request,p_session:session,p_customer:customer,p_subscription:subscription}),
   reserve:(owner,request,version)=>rpc('platform_billing_test_reserve',{p_owner:owner,p_request:request,p_version:version}),
   claim:(owner,request)=>rpc('platform_billing_test_claim',{p_owner:owner,p_request:request}),
   bindSession:(owner,request,session)=>rpc('platform_billing_test_bind_session',{p_owner:owner,p_request:request,p_session:session}),
