@@ -56,8 +56,27 @@ try{
  await owner.locator('#mobile').click();await noOverflow(owner);
  await owner.goto(inviteUrl);await visible(owner,'#studio');await owner.locator('#household').fill('Synthetic household');await owner.locator('#maxGuests').fill('2');await owner.locator('#createBtn').click();await visible(owner,'#created');
  const personal=await owner.locator('#newLink').textContent();assert.ok(personal.startsWith(origin+'/invite/#'));
- console.log('Invitation creation passed');await guest.goto(personal);await visible(guest,'#content');await noOverflow(guest);
- await guest.locator('#name').fill('Synthetic guest');await guest.locator('input[name="attending"][value="yes"]').check();await guest.locator('#count').fill('2');await guest.locator('#submit').click();await contains(guest,'#status','RSVP has been saved');
+ console.log('Invitation creation passed');await guest.goto(origin+'/invite/#invalid');await visible(guest,'#invalid');assert.equal(await guest.locator('#content').isVisible(),false);await guest.goto(personal);await visible(guest,'#content');await noOverflow(guest);
+ await guest.locator('#name').fill('Synthetic guest');await guest.locator('input[name="attending"][value="yes"]').check();await guest.locator('#count').fill('2');
+ let rsvpPosts=0;
+ await guest.route('**/functions/v1/invitations',async route=>{
+  if(route.request().method()==='POST'&&route.request().postDataJSON().action==='guest.rsvp')rsvpPosts++;
+  await route.continue();
+ });
+ // Two submit events in the same task emulate a rapid activation while the first request is pending.
+ await guest.evaluate(()=>{const form=document.getElementById('form');form.requestSubmit();form.requestSubmit()});
+ await contains(guest,'#status','RSVP has been saved');assert.equal(rsvpPosts,1);
+ assert.equal(await guest.locator('#form').getAttribute('aria-busy'),'false');
+ await guest.unroute('**/functions/v1/invitations');
+ await guest.reload();await visible(guest,'#content');await contains(guest,'#status','Your previous RSVP is saved');
+ assert.equal(await guest.locator('#name').inputValue(),'Synthetic guest');assert.equal(await guest.locator('#count').inputValue(),'2');
+ await guest.locator('input[name="attending"][value="no"]').check();assert.equal(await guest.locator('#count').isVisible(),false);
+ await guest.getByRole('button',{name:'Update RSVP'}).click();await contains(guest,'#status','RSVP has been saved');
+ await guest.reload();await visible(guest,'#content');assert.equal(await guest.locator('input[name="attending"][value="no"]').isChecked(),true);
+ await guest.locator('input[name="attending"][value="yes"]').check();await guest.locator('#count').fill('2');
+ await guest.getByRole('button',{name:'Update RSVP'}).click();await contains(guest,'#status','RSVP has been saved');
+ await owner.locator('#refresh').click();await owner.locator('#rows tr').filter({hasText:'Accepted'}).first().waitFor();
+ assert.equal(await owner.locator('#attending').textContent(),'2');
  console.log('Mobile guest RSVP passed');await guest.locator('#notificationPreferences').click();await visible(guest,'#workspace');
  await guest.locator('#emailAddress').fill('browser-guest@example.invalid');await guest.locator('#emailConsent').check();await guest.locator('#emailForm button').click();await contains(guest,'#emailState','Opted in');
  await guest.locator('#smsAddress').fill('+12025550123');await guest.locator('#smsConsent').check();await guest.locator('#smsForm button').click();await contains(guest,'#smsState','Opted in');

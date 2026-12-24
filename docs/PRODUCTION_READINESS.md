@@ -30,7 +30,7 @@ Suggested triage (initial defaults, adjust after staging load measurements):
 
 | Gate | Evidence required | Current status |
 |---|---|---|
-| Isolated CI | unit, DB, local HTTP and browser | 9E correction and 10A passed in isolated run 51504405522; 10B acceptance pending |
+| Isolated CI | unit, DB, local HTTP and browser | 10B passed in isolated run 51513010559; 10C acceptance pending |
 | Hosted staging | dedicated domain/project, real auth and network checks | separate project and hosted staging exist; latest frontend and Edge deployment, real hosted auth and headers pending |
 | Backup/restore | legacy export, verified private restore, recovery exercise | synthetic core RSVP restore passed; legacy database export/full restore and storage/Auth coverage pending |
 | Threat model + independent security review | auth, tenant isolation, service secrets, abuse and dependency tests | catalog access and isolation regressions passed; perimeter and independent review open |
@@ -41,3 +41,5 @@ Suggested triage (initial defaults, adjust after staging load measurements):
 No secret values or guest data belong in this document.
 
 See [Sprint 9E recovery scope and staged release checklist](SPRINT9E_RECOVERY_RELEASE.md) for the explicit table inventory, restore boundaries and owner decisions.
+
+The roadmap is frozen at Sprint 11. See [final MVP release checklist](SPRINT11_LAUNCH_CHECKLIST.md) for observed hosted preflight and remaining release gates; optional paid features do not expand the pre-launch sprint count.
