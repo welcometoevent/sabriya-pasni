@@ -8,8 +8,8 @@ declare
   'notification_preferences','notification_suppressions','notification_schedules','notification_jobs',
   'notice_consent_audit','notice_contact_capabilities','notice_provider_attempts','notice_provider_events',
   'ticket_storefronts','ticket_types','ticket_orders','event_tickets','stripe_test_reservations','stripe_test_events',
-  'notice_staging_dispatches','account_privacy_requests'];
- config text[]:=array['notice_provider_limits','notice_staging_policy','notice_staging_recipients','stripe_test_accounts'];
+  'notice_staging_dispatches','account_privacy_requests','platform_billing_test_customers','platform_billing_test_attempts','platform_billing_test_events'];
+ config text[]:=array['notice_provider_limits','notice_staging_policy','notice_staging_recipients','stripe_test_accounts','platform_billing_test_offers'];
  transient text[]:=array['platform_rate_buckets'];
  expected text[];
  actual text[];
