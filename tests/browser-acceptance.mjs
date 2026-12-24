@@ -32,7 +32,11 @@ try{
  await contains(guest,'#plans','No paid subscriptions, upgrades or charges');
  await guest.getByRole('link',{name:'Explore free beta'}).click();
  await visible(guest,'#auth');assert.equal(new URL(guest.url()).pathname,'/app/');
- await signIn(owner,a);console.log('Owner sign-in passed');await owner.locator('#toggleCreate').click();
+ await signIn(owner,a);console.log('Owner sign-in passed');
+ await owner.locator('#billingToggle').click();await contains(owner,'#billingDetails','Free RSVP — beta');
+ await contains(owner,'#billingDetails','No active paid subscription');
+ await owner.locator('#billingToggle').click();assert.equal(await owner.locator('#billingDetails').textContent(),'');
+ await owner.locator('#toggleCreate').click();
  await owner.locator('#title').fill('Synthetic browser event '+suffix.slice(0,8));
  await owner.locator('#date').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,16));
  await owner.locator('#venue').fill('Synthetic venue');
@@ -174,7 +178,8 @@ try{
  const tabSpecs=[[editUrl,'#workspace'],[inviteUrl,'#studio'],[noticeUrl,'#workspace'],[ticketUrl,'#workspace']];
  const openTabs=[];
  for(const [url,selector] of tabSpecs){const page=await context.newPage();page.setDefaultTimeout(20000);await page.goto(url);await visible(page,selector);openTabs.push([page,selector])}
- await owner.goto(origin+'/app/');await visible(owner,'#dashboard');await owner.locator('#logout').click();await visible(owner,'#auth');
+ await owner.goto(origin+'/app/');await visible(owner,'#dashboard');await owner.locator('#billingToggle').click();await contains(owner,'#billingDetails','Free RSVP — beta');await owner.locator('#logout').click();await visible(owner,'#auth');
+ assert.equal(await owner.locator('#billingDetails').textContent(),'');assert.equal(await owner.locator('#billingPanel').isVisible(),false);
  for(const [page,selector] of openTabs){await page.locator(selector).waitFor({state:'hidden'});await page.close()}
  assert.equal(await owner.locator('#events article').count(),0);
  // Test the real local Auth recovery link, without sending mail to any real address.

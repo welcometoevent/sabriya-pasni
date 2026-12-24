@@ -30,7 +30,7 @@ Suggested triage (initial defaults, adjust after staging load measurements):
 
 | Gate | Evidence required | Current status |
 |---|---|---|
-| Isolated CI | unit, DB, local HTTP and browser | 9D run 51450591547 passed; 9E initial CI inventory assertion failed, corrected read-only staging check passed; isolated rerun pending |
+| Isolated CI | unit, DB, local HTTP and browser | 9E correction and 10A passed in isolated run 51504405522; 10B acceptance pending |
 | Hosted staging | dedicated domain/project, real auth and network checks | separate project and hosted staging exist; latest frontend and Edge deployment, real hosted auth and headers pending |
 | Backup/restore | legacy export, verified private restore, recovery exercise | synthetic core RSVP restore passed; legacy database export/full restore and storage/Auth coverage pending |
 | Threat model + independent security review | auth, tenant isolation, service secrets, abuse and dependency tests | catalog access and isolation regressions passed; perimeter and independent review open |

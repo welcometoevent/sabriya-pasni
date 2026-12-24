@@ -10,23 +10,46 @@ function view(){
  el('auth').classList.toggle('hidden',!!user);
  el('dashboard').classList.toggle('hidden',!user);
  el('logout').classList.toggle('hidden',!user);
- if(!user){clearPrivacy();el('events').replaceChildren();el('eventForm').reset();el('slug').dataset.edited='';el('create').classList.add('hidden');el('createMsg').textContent='';el('listMsg').textContent=''}
+ if(!user){clearPrivacy();clearBilling();el('events').replaceChildren();el('eventForm').reset();el('slug').dataset.edited='';el('create').classList.add('hidden');el('createMsg').textContent='';el('listMsg').textContent=''}
 }
 let privacyGeneration=0,privacyBusy=null;
 function clearPrivacy(){privacyGeneration++;privacyBusy=null;el('privacyPanel').hidden=true;el('privacyRows').replaceChildren();el('privacyStatus').textContent=''}
-async function privacyCall(action,data,owner,epoch){
+async function accountCall(action,data,owner,epoch){
  const {data:{session}}=await db.auth.getSession();
  if(!session||session.user.id!==owner||user?.id!==owner||sessionEpoch!==epoch)throw Error('Session changed.');
  const result=await request(action,data,session);
  if(user?.id!==owner||sessionEpoch!==epoch)throw Error('Session changed.');
  return result;
 }
+let billingGeneration=0;
+function clearBilling(){
+ billingGeneration++;
+ el('billingPanel').hidden=true;el('billingToggle').setAttribute('aria-expanded','false');
+ el('billingDetails').replaceChildren();el('billingStatus').textContent='';
+}
+async function loadBilling(){
+ if(!user||el('billingPanel').hidden)return;
+ const owner=user.id,epoch=sessionEpoch,generation=++billingGeneration;
+ el('billingDetails').replaceChildren();msg('billingStatus','Loading plan status…');
+ try{
+  const result=await accountCall('billing.status',{},owner,epoch);
+  if(generation!==billingGeneration)return;
+  // This client understands only the free-beta contract, not future paid states.
+  if(result.catalog_version!==1||result.mode!=='beta_only'||result.active_plan!=='free_rsvp'||
+     result.checkout_enabled!==false||result.subscription_enabled!==false||result.paid_entitlement!==false)
+   throw Error('Unrecognized plan status');
+  const title=document.createElement('h3'),detail=document.createElement('p');
+  title.textContent='Free RSVP — beta';
+  detail.textContent='No active paid subscription. No platform upgrade, payment or recurring charge is available.';
+  el('billingDetails').append(title,detail);el('billingStatus').textContent='';
+ }catch{if(generation===billingGeneration)msg('billingStatus','Plan status unavailable. Try again later. No payment can be started here.',true)}
+}
 async function loadPrivacy(){
  if(!user||el('privacyPanel').hidden)return;
  const owner=user.id,epoch=sessionEpoch,generation=++privacyGeneration;
  el('privacyRows').replaceChildren();msg('privacyStatus','Loading privacy requests…');
  try{
-  const result=await privacyCall('privacy.list',{},owner,epoch);if(generation!==privacyGeneration)return;
+  const result=await accountCall('privacy.list',{},owner,epoch);if(generation!==privacyGeneration)return;
   const list=result.requests;
   for(const kind of ['export','deletion']){
    const record=list.find(r=>r.kind===kind),row=document.createElement('article'),heading=document.createElement('h3'),state=document.createElement('p'),button=document.createElement('button');
@@ -39,8 +62,8 @@ async function loadPrivacy(){
     if(!cancelling&&!confirm(kind==='export'?'Record a request for a reviewed account data export? No export is sent automatically.':'Record a request for account deletion review? This does not delete your account or data automatically.'))return;
     const lock={};privacyBusy=lock;button.disabled=true;
     try{
-     if(cancelling)await privacyCall('privacy.cancel',{request_id:record.id},owner,epoch);
-     else await privacyCall('privacy.submit',{kind,confirmation:'REQUEST '+kind.toUpperCase(),expected_id:record?.id??null},owner,epoch);
+     if(cancelling)await accountCall('privacy.cancel',{request_id:record.id},owner,epoch);
+     else await accountCall('privacy.submit',{kind,confirmation:'REQUEST '+kind.toUpperCase(),expected_id:record?.id??null},owner,epoch);
      if(generation===privacyGeneration)await loadPrivacy()
     }catch{if(generation===privacyGeneration)msg('privacyStatus','Unable to update request. Refresh and try again.',true)}
     finally{if(privacyBusy===lock)privacyBusy=null;button.disabled=false}
@@ -148,6 +171,7 @@ async function init(){
   await leaveRecovery('Password reset cancelled. Sign in again.','local')
  };
  el('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){msg('listMsg','Unable to sign out. Try again.',true);return}user=null;view()};
+ el('billingToggle').onclick=()=>{if(!user)return;if(!el('billingPanel').hidden){clearBilling();return}el('billingPanel').hidden=false;el('billingToggle').setAttribute('aria-expanded','true');loadBilling()};
  el('privacyToggle').onclick=()=>{if(!user)return;if(!el('privacyPanel').hidden){clearPrivacy();return}el('privacyPanel').hidden=false;loadPrivacy()};
  el('toggleCreate').onclick=()=>el('create').classList.toggle('hidden');
  el('title').oninput=()=>{if(!el('slug').dataset.edited)el('slug').value=el('title').value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g,'').trim().replace(/\s+/g,'-').slice(0,80)};

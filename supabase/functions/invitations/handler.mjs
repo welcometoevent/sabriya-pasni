@@ -1,6 +1,7 @@
+import {betaBillingStatus} from '../_shared/billing-catalog.mjs';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[a-f0-9]{64}$/;
-const ownerActions = new Set(['admin.list','admin.create','admin.revoke','admin.share','admin.unshare','privacy.list','privacy.submit','privacy.cancel']);
+const ownerActions = new Set(['admin.list','admin.create','admin.revoke','admin.share','admin.unshare','privacy.list','privacy.submit','privacy.cancel','billing.status']);
 const guestActions = new Set(['guest.view','guest.rsvp','shared.view','shared.rsvp']);
 export async function hashToken(token) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))), x=>x.toString(16).padStart(2,'0')).join('');
@@ -50,6 +51,11 @@ export function createHandler(db,{origins=['http://localhost:8000']}={}) {
     const user=await db.authenticate(auth.slice(7));
     if(!user||!uuid.test(user.id))return reply({error:'Sign in required'},401);
     if(!await db.admit('owner:'+user.id,60))return reply({error:'Too many requests'},429);
+    // Platform plan status is authenticated and read-only; no provider call or mutation.
+    if(action==='billing.status'){
+     if(Object.keys(input).some(key=>key!=='action'))return reply({error:'Invalid billing status request'},400);
+     return reply(betaBillingStatus());
+    }
     // Account-scoped privacy intake: do not accept a caller-supplied owner.
     // These routes never export data, remove records, or invoke providers.
     if(action==='privacy.list')return reply({requests:await db.privacyList(user.id)});

@@ -39,6 +39,11 @@ export async function runLocal(env=process.env){
   expect(await http('/functions/v1/notice-provider-webhook/resend',{method:'POST',body:{}}),503,'provider callbacks disabled by default');
   expect(await http('/functions/v1/notice-staging-dispatch',{method:'POST',token:secret}),503,'staging dispatch disabled by default');
   const a=await user('a'),b=await user('b');
+  expect(await api('invitations','billing.status',{}),401,'billing status requires organizer');
+  const billing=expect(await api('invitations','billing.status',{},a),200,'server billing status');
+  assert.equal(billing.active_plan,'free_rsvp');assert.equal(billing.checkout_enabled,false);assert.equal(billing.paid_entitlement,false);
+  expect(await api('invitations','billing.status',{active_plan:'organizer'},a),400,'client cannot choose paid entitlement');
+
   const event=expect(await http('/rest/v1/events',{method:'POST',token:a,headers:{Prefer:'return=representation'},body:{title:'Synthetic stage event',slug:'stage-'+suffix,starts_at:new Date(Date.now()+86400000).toISOString()}}),201,'create draft')[0];
   const event_id=event.id;events.push(event_id);assert.equal(event.status,'draft');
   const owner={event_id};
