@@ -41,3 +41,11 @@ verify_jwt = false
 [functions.notice-staging-dispatch]
 # Separate staging secret and explicit environment/database/recipient gates.
 verify_jwt = false
+
+[functions.platform-billing-test]
+# Explicit organizer JWT validation and disabled-by-default exact staging config.
+verify_jwt = false
+
+[functions.platform-billing-test-webhook]
+# Separate test platform signed event intake; no entitlement processing.
+verify_jwt = false
