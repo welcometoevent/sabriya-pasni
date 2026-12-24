@@ -1,10 +1,10 @@
-# Welcome To Event — final MVP release checklist
+# Welcome To Event — Sprint 11 commercial release checklist
 
 Roadmap frozen at Sprint 11. This is release verification, not an additional feature-development roadmap. Correct release-blocking defects inside Sprint 11; defer optional enhancements until post-launch.
 
 ## Scope
 
-Initial commercial release candidate: free organizer accounts, invitation design, private and shared guest links, RSVP and attendance tracking, manual sharing and existing organizer controls. Keep paid platform plans, real paid ticketing and SMS disabled; retain mock/sandbox tooling only in private staging. Live email remains separately gated by actual delivery, consent, suppression, capacity, operational scheduling and owner approval; manual invite sharing is sufficient for free MVP. Do not advertise unavailable functionality as enabled. A free public beta also requires privacy, support, security and data-preservation gates below.
+Owner-approved scope (2026-12-24): initial commercial release includes organizer accounts, invitation design, guest links, RSVP, attendance and analytics, email and SMS reminders, free and paid ticketing with QR check-in, and premium subscriptions. SMS, paid ticketing and subscriptions are now release requirements inside Sprint 11, not post-launch backlog items. Do not advertise or enable them until their acceptance gates pass. Do not add pre-launch sprints. No owner approval of specific prices, paid provider commitments, real charges, DNS changes or production deployment has been given by this scope decision.
 
 ## Preflight (observed 2026-12-23)
 
@@ -21,7 +21,26 @@ Initial commercial release candidate: free organizer accounts, invitation design
 2. Deploy changed backend functions to existing staging, package the configured frontend for the exact accepted commit and deploy only to existing team-login-protected Netlify site. Verify auth redirect, HTTP headers, no public indexing, no provider charges, and correct project origin.
 3. Hosted synthetic customer smoke: desktop/mobile sign-in, signup/confirmation and recovery, publish and edit a test event, personal and shared links, first RSVP, update/reload, decline and acceptance counts, invalid/revoked capability, foreign organizer denial, sign-out, manual sharing. Test privacy request intake only. Confirm no live email/SMS/payment and no customer data in staging. Record outcomes and remaining blockers.
 4. Preserve daughter's original Pasni family history: owner-approved private encrypted backup destination, export and independently verify recovery of the legacy database and relevant source/assets, retain private access. No legacy record deletion, public history rewrite or reuse in staging. Review real production data, separate commercial target and DNS/hosting plan; do not promote staging credentials/artifact to production.
-5. Complete approved policy/support, retention/fulfillment workflow, perimeter/security review and recovery readiness; verify safe customer-facing copy and disabled live features. Document go/no-go and evidence. If any blocking item fails, fix within this sprint or defer public release; never claim completed recovery or compliance without evidence.
-6. Obtain explicit owner approval for the exact production target and release scope. No paid service, live payment activation, DNS change or production deployment without separate approval. Deploy approved production artifact/configuration and run synthetic smoke, verify observability and fix-forward/stop conditions. Final report must distinguish public MVP availability from unavailable provider features.
+5. Complete approved policy/support, retention/fulfillment workflow, perimeter/security review and recovery readiness; verify safe customer-facing copy and fail-closed provider controls until activation. Document go/no-go and evidence. If any blocking item fails, fix within this sprint or defer public release; never claim completed recovery or compliance without evidence.
+6. Obtain explicit owner approval for the exact production target and release scope. No paid service, live payment activation, DNS change or production deployment without separate approval. Deploy approved production artifact/configuration and run synthetic smoke, verify observability and fix-forward/stop conditions. Final report must distinguish tested staging from activated production. If any approved commercial feature remains unavailable, report no-go or request an explicit owner decision to alter release scope.
 
-Optional post-launch backlog (not release blockers for a free MVP): live SMS, paid ticketing, premium subscriptions, additional invitation designs and advanced features. Do not build these merely to prolong launch.
+Optional post-launch backlog: additional invitation designs and advanced features not in the approved commercial scope.
+
+
+## Sprint 11 evidence — 2026-12-24
+
+- Accepted application SHA: `36829c51baf38944185cac522dd38956c0e97dc6`. CI run 51513762067 passed (133 unit tests, 16 SQL fixtures, synthetic core RSVP restore, HTTP and Chromium). No new application code included in this documentation checkpoint.
+- Staging only: migration `20261223160000_wte_reserve_organizer_admission.sql` applied as connector version `20261224053818` / `wte_reserve_organizer_admission`. 17 migration records; service-only execute and 480/600 admissions verified earlier. Invitations v18, notifications v18, ticketing v20 ACTIVE. Stripe test accounts, notice staging policy and provider limit enabled counts all zero.
+- Exact accepted application artifact packaged and uploaded to existing Netlify staging. Deploy `6b2cb4799d1e1914629194fe` is current and ready. All deploys still require team login; previous deploy `6b2ac4ddc6939b43f2996646` retained. Archive SHA-256 `a7159c0f9b1963b0b9af9193c6cc57c6952c0c61725ed6958b3aca431d2ab1de`. Hosted browser end-to-end acceptance remains open.
+- Legacy Pasni database was observed INACTIVE; verified backup/restore not yet possible. No legacy data or production configuration changed. Before cutover obtain approval for private preservation work and any reactivation cost.
+
+## Commercial completion gates (all within Sprint 11)
+
+| Workstream | Existing functionality to retain | Required before public activation |
+|---|---|---|
+| Email & SMS | Contact proof, consent audit, suppression, signed staging callbacks, dispatch budgets, controlled email delivery | Registered SMS sender and approved spend; verified controlled custom SMS delivery, STOP and callbacks; email sender/domain and controlled production configuration, scheduling, retry/reconciliation and rate/cost caps. |
+| Paid ticketing | Stripe sandbox checkout, capacity reservation, signed callback, QR issuance/check-in | Approved fees/refund/dispute/payout terms; separate reviewed live-mode adapter and account mapping, seller onboarding, reconciliation, expiry, failed/ambiguous payments, duplicate and wrong-account events, refunds/disputes and access isolation. Never merely replace test credentials with live ones. |
+| Premium subscriptions | Server-owned beta catalog and three stable product identifiers | Owner approves pricing/limits and offers; implement separate platform billing in sandbox first (customer/price mapping, signed webhook, subscription state, cancellation/expiry, server-authoritative entitlements, replay/idempotency, reconciliation). Do not reuse connected-account ticket webhook for platform billing. |
+| Launch readiness | Existing private staging, security checks and synthetic core restore | Latest hosted journey, privacy and retention, legacy archive verification, independent review, production target, observability and release/rollback approval. |
+
+No new prices or provider spending approved. No live transaction or notification to a customer until the relevant acceptance evidence and explicit activation approval. Design and test in private staging; record blockers individually instead of adding sprints.
