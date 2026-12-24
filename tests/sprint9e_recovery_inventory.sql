@@ -13,16 +13,23 @@ declare
  transient text[]:=array['platform_rate_buckets'];
  expected text[];
  actual text[];
+ missing text[];
+ unexpected text[];
 begin
- select array_agg(name order by name) into expected from unnest(durable||config||transient) as t(name);
+ select array_agg(name order by name collate "C") into expected from unnest(durable||config||transient) as t(name);
  if cardinality(expected)<>(select count(distinct name) from unnest(expected) as t(name)) then
   raise exception 'Duplicate recovery classification';
  end if;
- select array_agg(c.relname::text order by c.relname::text) into actual
+ select array_agg(c.relname::text order by c.relname::text collate "C") into actual
  from pg_class c join pg_namespace n on n.oid=c.relnamespace
  where n.nspname='public' and c.relkind in ('r','p')
   and not exists(select 1 from pg_depend d where d.classid='pg_class'::regclass and d.objid=c.oid and d.deptype='e');
- if actual is distinct from expected then raise exception 'Recovery inventory differs from application schema; classify added or removed tables before release';end if;
+ -- Compare sets, not database-specific ordering/collation of catalog names.
+ select array(select unnest(expected) collate "C" except select unnest(coalesce(actual,array[]::text[])) collate "C") into missing;
+ select array(select unnest(coalesce(actual,array[]::text[])) collate "C" except select unnest(expected) collate "C") into unexpected;
+ if cardinality(missing)>0 or cardinality(unexpected)>0 then
+  raise exception 'Recovery inventory drift: missing %, unexpected %',missing,unexpected;
+ end if;
  if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname::text=any(expected) and not c.relrowsecurity) then
   raise exception 'Recovery inventory contains application tables without RLS';
  end if;

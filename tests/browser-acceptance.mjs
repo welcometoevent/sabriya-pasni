@@ -25,6 +25,13 @@ async function contains(page,selector,word){await page.locator(selector).filter(
 async function noOverflow(page){const dimensions=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));assert.ok(dimensions.document<=dimensions.viewport+2,'Unexpected page horizontal overflow: '+JSON.stringify(dimensions))}
 async function signIn(page,user){await page.goto(origin+'/app/');try{await page.locator('#login:not([disabled])').waitFor({state:'visible'});await page.locator('#email').fill(user.email);await page.locator('#password').fill(user.password);await page.locator('#login').click();await visible(page,'#dashboard')}catch(e){console.error('Login UI diagnostics:',await page.locator('#configuration').textContent(),await page.locator('#authMsg').textContent());throw e}}
 try{
+ // Commercial plan preview is navigable on mobile and never initiates a purchase.
+ await guest.goto(origin+'/');await guest.getByRole('link',{name:'Plans',exact:true}).click();
+ await visible(guest,'#plans');await noOverflow(guest);
+ assert.equal(await guest.locator('#plans [data-plan]').count(),3);
+ await contains(guest,'#plans','No paid subscriptions, upgrades or charges');
+ await guest.getByRole('link',{name:'Explore free beta'}).click();
+ await visible(guest,'#auth');assert.equal(new URL(guest.url()).pathname,'/app/');
  await signIn(owner,a);console.log('Owner sign-in passed');await owner.locator('#toggleCreate').click();
  await owner.locator('#title').fill('Synthetic browser event '+suffix.slice(0,8));
  await owner.locator('#date').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,16));
