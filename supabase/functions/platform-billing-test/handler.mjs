@@ -1,4 +1,5 @@
-import {completedPlatformTestCheckout,matchesPlatformSubscription,evaluatePlatformTestSubscription} from '../_shared/platform-billing-test.mjs';
+import {reconcilePlatformTestSubscription} from '../_shared/platform-billing-test-reconcile.mjs';
+import {completedPlatformTestCheckout,matchesPlatformSubscription} from '../_shared/platform-billing-test.mjs';
 // Test-only organizer checkout. No browser supplied customer, owner, price ID,
 // provider URL, subscription ID, payment method or entitlement. Portal manages sandbox cancellation only.
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
@@ -49,13 +50,8 @@ export function createPlatformBillingTestHandler(auth,config){
      const portal=await config.transport.createPortal({...b,subscription_id:subscriptionId},config.portalConfiguration);
      return reply({mode:'stripe_test',portal_url:portal.url},201);
     }
-    // Report only sanitized current provider state; no access is granted even
-    // if invoice evidence matches. Refund/dispute settlement is still unverified.
-    const invoiceId=typeof subscription.latest_invoice==='string'?subscription.latest_invoice:subscription.latest_invoice?.id;
-    const invoice=invoiceId?await config.transport.retrieveInvoice(invoiceId):null;
-    const candidate=evaluatePlatformTestSubscription({...b,subscription_id:subscriptionId},subscription,invoice,Math.floor(Date.now()/1000));
-    const allowedStates=['active','past_due','canceled','unpaid','incomplete','incomplete_expired','trialing','paused'];
-    return reply({mode:'stripe_test',state:allowedStates.includes(subscription.status)?subscription.status:'review',cancel_at_period_end:subscription.cancel_at_period_end===true,invoice_candidate:candidate.eligible,paid_entitlement:false,active_plan:'free_rsvp'});
+    // Fetch current evidence under a fenced database lease. No entitlement.
+    return reply({mode:'stripe_test',...await reconcilePlatformTestSubscription(config.db,config.transport,{...b,subscription_id:subscriptionId})});
    }
    // A previously claimed/reserved attempt cannot be replaced or reissued here.
    if(!status.checkout_available||status.offer?.offer_version!==d.offer_version||status.offer?.price_cents!==d.expected_price_cents)return reply({error:'Sandbox checkout unavailable or offer changed'},409);

@@ -74,11 +74,12 @@ export function evaluatePlatformTestSubscription(binding,subscription,invoice,no
 export function createPlatformBillingTestTransport({enabled=false,secretKey,origin,fetcher}={}){
  if(enabled!==true||typeof secretKey!=='string'||!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(secretKey)||!stagingOrigin(origin)||typeof fetcher!=='function')throw Error('Platform billing sandbox disabled');
  const headers={Authorization:'Bearer '+secretKey,'Stripe-Version':version};
- async function request(path,opts={}){
+ async function request(path,opts={},isList=false){
   let r;try{r=await fetcher('https://api.stripe.com/v1/'+path,{...opts,headers:{...headers,...opts.headers},signal:AbortSignal.timeout(10000),redirect:'error'});}catch{throw Error('Platform billing lookup or creation uncertain');}
   if(!r.ok)throw Error('Platform billing provider rejected request');
   let data;try{data=await r.json()}catch{throw Error('Invalid platform billing response')}
-  if(data?.livemode!==false)throw Error('Unexpected provider mode');
+  if(isList){if(data?.object!=='list'||!Array.isArray(data.data)||typeof data.has_more!=='boolean'||data.data.some(x=>x?.livemode!==false))throw Error('Unexpected provider list');}
+  else if(data?.livemode!==false)throw Error('Unexpected provider mode');
   return data;
  }
  return Object.freeze({
@@ -114,6 +115,22 @@ export function createPlatformBillingTestTransport({enabled=false,secretKey,orig
    if(!id(subscriptionId,'sub'))throw Error('Invalid subscription ID');
    const data=await request('subscriptions/'+encodeURIComponent(subscriptionId));
    if(data.object!=='subscription'||data.id!==subscriptionId)throw Error('Unexpected subscription response');
+   return data;
+  },
+  async invoicePayments(invoiceId){
+   if(!id(invoiceId,'in'))throw Error('Invalid invoice ID');
+   return request('invoice_payments?'+new URLSearchParams({invoice:invoiceId,limit:'2'}),{},true);
+  },
+  async retrievePaymentIntent(paymentId){
+   if(!id(paymentId,'pi'))throw Error('Invalid payment intent ID');
+   const data=await request('payment_intents/'+encodeURIComponent(paymentId));
+   if(data.object!=='payment_intent'||data.id!==paymentId)throw Error('Unexpected payment intent');
+   return data;
+  },
+  async retrieveCharge(chargeId){
+   if(!id(chargeId,'ch'))throw Error('Invalid charge ID');
+   const data=await request('charges/'+encodeURIComponent(chargeId));
+   if(data.object!=='charge'||data.id!==chargeId)throw Error('Unexpected charge');
    return data;
   },
   async retrieveInvoice(invoiceId){

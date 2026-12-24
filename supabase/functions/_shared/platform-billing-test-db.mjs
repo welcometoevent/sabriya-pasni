@@ -19,6 +19,8 @@ export function createPlatformBillingTestDb(admin){
    return offer?{...a,...offer}:null;
   },
   bindSubscription:(owner,request,session,customer,subscription)=>rpc('platform_billing_test_bind_subscription',{p_owner:owner,p_request:request,p_session:session,p_customer:customer,p_subscription:subscription}),
+  reconcileClaim:(b)=>rpc('platform_billing_test_reconcile_claim',{p_owner:b.owner_id,p_request:b.request_id,p_subscription:b.subscription_id}),
+  reconcileFinish:(b,lease,evidence)=>rpc('platform_billing_test_reconcile_finish',{p_owner:b.owner_id,p_request:b.request_id,p_subscription:b.subscription_id,p_lease:lease,p_state:evidence.state,p_invoice:evidence.invoice_id??null,p_intent:evidence.payment_intent_id??null,p_charge:evidence.charge_id??null,p_start:evidence.period_start??null,p_end:evidence.period_end??null}),
   reserve:(owner,request,version)=>rpc('platform_billing_test_reserve',{p_owner:owner,p_request:request,p_version:version}),
   claim:(owner,request)=>rpc('platform_billing_test_claim',{p_owner:owner,p_request:request}),
   bindSession:(owner,request,session)=>rpc('platform_billing_test_bind_session',{p_owner:owner,p_request:request,p_session:session}),

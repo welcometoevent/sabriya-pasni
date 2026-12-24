@@ -37,14 +37,14 @@ test('portal checks dedicated customer, exact config and return URL; does not us
 });
 function fixture({binding=b,returnedSession=session,returnedSub=sub,bind=true,config=portalConfig.id}={}){
  let calls=[];
- const db={status:async()=>({mode:'stripe_test',paid_entitlement:false}),binding:async()=>binding,bindSubscription:async(...args)=>{calls.push(['bind',...args]);return bind}};
+ const db={status:async()=>({mode:'stripe_test',paid_entitlement:false}),binding:async()=>binding,bindSubscription:async(...args)=>{calls.push(['bind',...args]);return bind},reconcileClaim:async()=>{calls.push(['claim']);return 'lease'},reconcileFinish:async(...args)=>{calls.push(['finish',...args]);return true}};
  const transport={retrieveCheckout:async id=>{calls.push(['session',id]);return returnedSession},retrieveSubscription:async id=>{calls.push(['subscription',id]);return returnedSub},retrieveInvoice:async id=>{calls.push(['invoice',id]);return null},createPortal:async(...args)=>{calls.push(['portal',...args]);return {url:portal.url}}};
  const auth={authenticate:async s=>s==='good'?{id:owner}:null,admit:async()=>true};
  const handler=createPlatformBillingTestHandler(auth,{origin,db,transport,portalConfiguration:config});
  return {calls,send:(action,extra={},token='good')=>handler(new Request(origin+'/api',{method:'POST',headers:{origin,'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({action,...extra})}))};
 }
 test('authenticated refresh uses stored identifiers, binds subscription and never grants paid access',async()=>{
- const f=fixture();const r=await f.send('refresh');assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode:'stripe_test',state:'active',cancel_at_period_end:true,invoice_candidate:false,paid_entitlement:false,active_plan:'free_rsvp'});
+ const f=fixture();const r=await f.send('refresh');assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode:'stripe_test',state:'active',cancel_at_period_end:true,settlement_evidence:'review',paid_entitlement:false,active_plan:'free_rsvp'});
  assert.deepEqual(f.calls[0],['session',b.session_id]);assert.deepEqual(f.calls[2],['bind',owner,request,b.session_id,b.customer_id,'sub_Fake']);
  assert.equal((await f.send('refresh',{session_id:'cs_test_Other'})).status,400);assert.equal((await f.send('refresh',{},'wrong')).status,401);
  for(const q of [{returnedSession:{...session,payment_status:'unpaid'}},{returnedSub:{...sub,customer:'cus_Wrong'}},{bind:false}]){const g=fixture(q);assert.equal((await g.send('portal')).status,202);assert.ok(!g.calls.some(x=>x[0]==='portal'))}
