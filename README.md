@@ -1,7 +1,2 @@
-# Welcome To Event
-
-Event invitations, RSVP management and guest communication for organizations, teams and private event hosts.
-
-The commercial beta is in development. See [development status](docs/DEVELOPMENT_STATUS.md) for verification gates and [legacy retirement plan](docs/LEGACY_RETIREMENT.md) for privacy and release requirements.
-
-Public landing page: https://welcometoevent.com. Commercial organizer and guest routes are not production-ready. Never configure a production database for local testing or commit private keys.
+# Welcome To Event — free-beta deploy-only branch
+This is an isolated Netlify release branch, derived from accepted source 55c9859b66b0c78d0a83fc9218d435cdb01f59a9 and the final-origin production preview. Do not merge this branch into main: its tree contains only the static release package. No family records, payment test code, service-role keys or provider credentials are included. Build injects only the commercial project's public browser key, from the existing commercial Netlify project. The intended deployment remains team-login protected until the full release decision. Draft legal notices and support contact are included for review. No SMS, ticket payments or automated event emails.
