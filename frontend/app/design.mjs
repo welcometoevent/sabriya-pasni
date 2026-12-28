@@ -1,10 +1,17 @@
 // Shared, original invitation renderer. All organizer text uses textContent.
 export const templates=Object.freeze([
- {id:'classic',label:'Classic',description:'Formal stationery',accent:'#86536b',font:'serif'},
- {id:'summit',label:'Summit',description:'Professional events',accent:'#155b66',font:'sans'},
- {id:'garden',label:'Garden',description:'Botanical celebration',accent:'#426b51',font:'serif'},
- {id:'celebration',label:'Celebration',description:'Colorful gatherings',accent:'#b34c27',font:'modern'},
- {id:'midnight',label:'Midnight',description:'Evening and gala events',accent:'#b3a0e5',font:'modern'}
+ {id:'classic',collection:'Classic',label:'Gold Botanicals',description:'Artistic • floral stationery',accent:'#86536b',font:'serif'},
+ {id:'classic-minimal',collection:'Classic',label:'Ivory Letterpress',description:'Simple • timeless elegance',accent:'#86536b',font:'serif'},
+ {id:'summit',collection:'Summit',label:'Teal Architecture',description:'Artistic • geometric design',accent:'#155b66',font:'sans'},
+ {id:'summit-minimal',collection:'Summit',label:'Editorial',description:'Simple • modern professional',accent:'#155b66',font:'sans'},
+ {id:'garden',collection:'Garden',label:'Watercolor Garden',description:'Artistic • botanical design',accent:'#426b51',font:'serif'},
+ {id:'garden-minimal',collection:'Garden',label:'Sage Linen',description:'Simple • natural elegance',accent:'#426b51',font:'serif'},
+ {id:'celebration',collection:'Celebration',label:'Confetti Party',description:'Artistic • festive ribbons',accent:'#b34c27',font:'modern'},
+ {id:'celebration-minimal',collection:'Celebration',label:'Peach Pop',description:'Simple • playful typography',accent:'#b34c27',font:'modern'},
+ {id:'midnight',collection:'Midnight',label:'Gilded Deco',description:'Artistic • luxury gala',accent:'#b3a0e5',font:'modern'},
+ {id:'midnight-minimal',collection:'Midnight',label:'Evening Formal',description:'Simple • dark elegance',accent:'#b3a0e5',font:'modern'},
+ {id:'heritage',collection:'Heritage',label:'Marigold & Lotus',description:'Artistic • cultural celebrations',accent:'#9b4a28',font:'serif'},
+ {id:'heritage-minimal',collection:'Heritage',label:'Warm Ivory',description:'Simple • traditional elegance',accent:'#9b4a28',font:'serif'}
 ]);
 export const fontKeys=['serif','sans','modern'];
 export function designOf(x={}){
