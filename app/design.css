@@ -1,0 +1,22 @@
+.invitation-card{--event-accent:#86536b;position:relative;overflow:hidden;isolation:isolate;border-radius:20px;background:#fff8f0;color:#302a2a;box-shadow:0 12px 40px #261c2014;border:1px solid #d9cdc5;max-width:720px;margin:0 auto;overflow-wrap:anywhere;line-height:1.55}
+.invitation-card .invitation-content{padding:clamp(25px,6vw,58px);text-align:center}
+.invitation-card h1{font:inherit;font-size:clamp(30px,5vw,55px);font-weight:650;line-height:1.12;margin:14px 0 26px;color:inherit;letter-spacing:-.03em}
+.invitation-card p{color:inherit;margin:10px 0}
+.invitation-card .invitation-kicker{font:600 12px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.13em;border-top:3px solid var(--event-accent);display:inline-block;padding-top:12px}
+.invitation-card .invitation-date{font:600 16px system-ui,sans-serif}
+.invitation-card .invitation-venue{font:500 15px system-ui,sans-serif}
+.invitation-card .invitation-description{white-space:pre-wrap;max-width:52ch;margin:22px auto 0;font-size:16px}
+.invitation-photo{display:block;width:100%;height:clamp(145px,36vw,300px);object-fit:cover}
+.font-serif{font-family:Georgia,'Times New Roman',serif}
+.font-sans{font-family:system-ui,Arial,sans-serif}
+.font-modern{font-family:'Trebuchet MS',Arial,sans-serif}
+.template-classic{border:6px double var(--event-accent);background:#fffaf2}
+.template-summit{border:0;border-top:12px solid var(--event-accent);background:#f5f7f8;border-radius:6px}
+.template-summit .invitation-content{text-align:left}
+.template-summit .invitation-description{margin-left:0}
+.template-garden{border:0;border-block:10px solid var(--event-accent);background:#f2f6ec}
+.template-garden .invitation-content{background:radial-gradient(ellipse at top left,#e3ecd9,transparent 51%),radial-gradient(ellipse at bottom right,#d9e6d4,transparent 47%)}
+.template-celebration{border:0;background:#fff0df;border-bottom:14px solid var(--event-accent)}
+.template-celebration .invitation-content{background:radial-gradient(circle at 10% 10%,#ffc98a 0 6%,transparent 6.2%),radial-gradient(circle at 95% 42%,#ffe2a3 0 10%,transparent 10.2%)}
+.template-midnight{background:#202336;color:#fff;border:2px solid var(--event-accent)}
+.template-midnight .invitation-content{background:linear-gradient(145deg,#272a43,#141526)}
