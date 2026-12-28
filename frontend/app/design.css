@@ -1,3 +1,4 @@
+@import url("./botanical.css");
 /* The same original stationery art and design tokens are used in the gallery,
    organizer preview, and public guest invitation. Text remains live HTML. */
 .invitation-card{
