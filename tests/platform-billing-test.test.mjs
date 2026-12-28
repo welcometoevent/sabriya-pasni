@@ -11,6 +11,7 @@ const sub={object:'subscription',livemode:false,id:binding.subscription_id,custo
 const invoice={object:'invoice',livemode:false,id:'in_Fake',customer:binding.customer_id,parent:{type:'subscription_details',subscription_details:{subscription:binding.subscription_id}},status:'paid',currency:'usd',amount_paid:binding.price_cents,amount_due:binding.price_cents,amount_remaining:0,total:binding.price_cents,lines:{has_more:false,data:[{invoice:'in_Fake',currency:'usd',amount:binding.price_cents,quantity:1,period:{start,end},pricing:{type:'price_details',price_details:{price:binding.price_id}},parent:{type:'subscription_item_details',subscription_item_details:{proration:false,subscription_item:'si_Fake'}}}]}};
 test('checkout uses stored price/customer/request, subscription metadata and exact staging return',()=>{
  const p=buildPlatformTestSubscription(binding,origin);
+ assert.equal(p.get('allowed_payment_method_types[0]'),'card');assert.equal(p.has('payment_method_types[0]'),false);assert.equal(p.has('payment_method_types'),false);
  assert.equal(p.get('mode'),'subscription');assert.equal(p.get('customer'),binding.customer_id);assert.equal(p.get('line_items[0][price]'),binding.price_id);
  assert.equal(p.get('subscription_data[metadata][wte_billing_request]'),binding.request_id);assert.equal(p.get('success_url'),origin+'/app/?billing_return=1');
  assert.equal(p.has('line_items[0][price_data][unit_amount]'),false);assert.equal(p.has('subscription_data[application_fee_percent]'),false);

@@ -18,7 +18,7 @@ export function buildPlatformTestSubscription(binding,origin){
  return new URLSearchParams({
   mode:'subscription',customer:binding.customer_id,
   'line_items[0][price]':binding.price_id,'line_items[0][quantity]':'1',
-  'payment_method_types[0]':'card',
+  'allowed_payment_method_types[0]':'card',
   success_url:origin+'/app/?billing_return=1',cancel_url:origin+'/app/?billing_cancel=1',
   client_reference_id:binding.request_id,
   'metadata[wte_billing_request]':binding.request_id,
