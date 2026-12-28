@@ -18,6 +18,7 @@ export async function connect(){
  return createClient(base,config.publishableKey);
 }
 export const request=(action,data={},session=null)=>api('invitations',action,data,session);
+export const platformBillingRequest=(action,data={},session=null)=>api('platform-billing-test',action,data,session);
 export const ticketRequest=(action,data={},session=null)=>api('ticketing',action,data,session);
 export const notificationRequest=(action,data={},session=null)=>api('notifications',action,data,session);
 async function api(functionName,action,data,session){

@@ -1,5 +1,6 @@
-import {connect,el,dateLabel,request} from './runtime.mjs';
+import {connect,el,dateLabel,request,platformBillingRequest} from './runtime.mjs';
 import {RECOVERY_KEY,recoveryRedirect,recoveryIntent,validNewPassword} from './auth-safety.mjs';
+import {sandboxBillingOrigin,sandboxBillingStatus,testBillingUrl,testBillingReturn,testBillingObservation} from './billing-sandbox.mjs';
 let db,user=null,recoveryOwner=null,authBusy=false,sessionEpoch=0,passwordUpdated=false;
 const incomingRecovery=recoveryIntent(location.href);
 const marker=()=>{try{return sessionStorage.getItem(RECOVERY_KEY)}catch{return null}};
@@ -14,14 +15,16 @@ function view(){
 }
 let privacyGeneration=0,privacyBusy=null;
 function clearPrivacy(){privacyGeneration++;privacyBusy=null;el('privacyPanel').hidden=true;el('privacyRows').replaceChildren();el('privacyStatus').textContent=''}
-async function accountCall(action,data,owner,epoch){
+async function accountCall(action,data,owner,epoch,call=request){
  const {data:{session}}=await db.auth.getSession();
  if(!session||session.user.id!==owner||user?.id!==owner||sessionEpoch!==epoch)throw Error('Session changed.');
- const result=await request(action,data,session);
+ const result=await call(action,data,session);
  if(user?.id!==owner||sessionEpoch!==epoch)throw Error('Session changed.');
  return result;
 }
-let billingGeneration=0;
+let billingGeneration=0,billingPending=null;
+let billingReturn=testBillingReturn(location.href);
+if(billingReturn){const u=new URL(location.href);for(const k of ['billing_return','billing_cancel','billing_portal_return'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href)}
 function clearBilling(){
  billingGeneration++;
  el('billingPanel').hidden=true;el('billingToggle').setAttribute('aria-expanded','false');
@@ -42,6 +45,46 @@ async function loadBilling(){
   title.textContent='Free RSVP — beta';
   detail.textContent='No active paid subscription. No platform upgrade, payment or recurring charge is available.';
   el('billingDetails').append(title,detail);el('billingStatus').textContent='';
+  // Commercial preview stays inert outside the exact team-protected origin.
+  if(location.origin!==sandboxBillingOrigin)return;
+  const testStatus=await accountCall('status',{},owner,epoch,platformBillingRequest).catch(()=>null);
+  if(generation!==billingGeneration||user?.id!==owner||epoch!==sessionEpoch)return;
+  const sandbox=sandboxBillingStatus(testStatus);if(!sandbox)return;
+  const area=document.createElement('article'),heading=document.createElement('h3'),copy=document.createElement('p'),note=document.createElement('p');
+  heading.textContent='Private Stripe test subscription';
+  copy.textContent=sandbox.offer?'QA amount: '+new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(sandbox.offer.price_cents/100)+' per month (test mode only). No real charges or paid access.':'Test subscription attempt. No real charges or paid access.';
+  if(billingReturn){note.textContent='Returned from Stripe. Check test status independently; the return does not prove payment.';billingReturn=null}
+  else if(sandbox.attempt)note.textContent='A previous attempt exists. Check its status; do not start another checkout.';
+  area.append(heading,copy,note);
+  const action=(label,run)=>{
+   const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=label;
+   btn.onclick=async()=>{
+    if(billingPending||generation!==billingGeneration||user?.id!==owner||epoch!==sessionEpoch)return;
+    const lock={};billingPending=lock;btn.disabled=true;
+    try{await run()}catch{if(generation===billingGeneration)note.textContent='Unable to complete the test action. Refresh status before retrying.'}
+    finally{if(billingPending===lock)billingPending=null;if(generation===billingGeneration)btn.disabled=false}
+   };area.append(btn);return btn;
+  };
+  const live=()=>generation===billingGeneration&&user?.id===owner&&epoch===sessionEpoch;
+  if(sandbox.checkout)action('Start sandbox checkout',async()=>{
+   if(!confirm('Start a simulated recurring Stripe subscription for '+new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(sandbox.offer.price_cents/100)+' per month? Use Stripe test card details only. No real payment or paid access.'))return;
+   const response=await accountCall('checkout',{request_id:crypto.randomUUID(),offer_version:sandbox.offer.offer_version,expected_price_cents:sandbox.offer.price_cents,sandbox_consent:true},owner,epoch,platformBillingRequest);
+   if(!live())return;
+   const url=response?.mode==='stripe_test'?testBillingUrl(response.checkout_url,'checkout'):null;
+   if(url){location.assign(url);return}
+   await loadBilling();
+  });
+  if(sandbox.refresh)action('Check test subscription status',async()=>{
+   const response=await accountCall('refresh',{},owner,epoch,platformBillingRequest);
+   if(live())note.textContent=testBillingObservation(response);
+  });
+  if(sandbox.portal)action('Open test cancellation portal',async()=>{
+   const response=await accountCall('portal',{},owner,epoch,platformBillingRequest);
+   if(!live())return;
+   const url=response?.mode==='stripe_test'?testBillingUrl(response.portal_url,'portal'):null;
+   if(!url)throw Error('Invalid test portal link');location.assign(url);
+  });
+  el('billingDetails').append(area);
  }catch{if(generation===billingGeneration)msg('billingStatus','Plan status unavailable. Try again later. No payment can be started here.',true)}
 }
 async function loadPrivacy(){
@@ -188,6 +231,6 @@ async function init(){
  if(incomingRecovery||marker()){
   clearRecovery();user=null;view();msg('authMsg','Recovery link is invalid or expired. Request another link.',true);buttons().forEach(x=>x.disabled=false);return
  }
- user=error?null:current;view();buttons().forEach(x=>x.disabled=false);if(user)await refresh()
+ user=error?null:current;view();buttons().forEach(x=>x.disabled=false);if(user){await refresh();if(billingReturn&&location.origin===sandboxBillingOrigin){el('billingPanel').hidden=false;el('billingToggle').setAttribute('aria-expanded','true');await loadBilling()}}
 }
 init().catch(()=>msg('authMsg','Unable to initialize organizer portal.',true));
