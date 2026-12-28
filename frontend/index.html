@@ -26,6 +26,24 @@
 @media(max-width:760px){.wrap{width:calc(100% - 36px)}.header-inner{min-height:70px;gap:12px}.logo{font-size:28px}.main-nav{display:none}.header-actions{gap:12px}.header-actions>.text-link{display:none}.header-actions .btn{font-size:12px;min-height:40px;padding:10px 13px}.hero-inner{display:block;padding:48px 0 42px}.hero-copy h1{font-size:clamp(44px,9.8vw,62px)}.hero-copy>p{margin:18px 0 22px;font-size:16px}.hero-actions{gap:9px}.btn{font-size:13px;padding:12px 15px;min-height:45px}.hero-product{min-height:360px;padding:27px 12px 30px 0;margin-top:20px}.demo-body{padding:14px 14px 70px;min-height:300px}.hero-invite{right:0;min-width:150px;width:43%;bottom:1px}.hero-invite.invitation-card .invitation-content{padding:17px 7px}.hero-invite .sample-title{font-size:23px}.hero-invite .invitation-date,.hero-invite .invitation-venue{font-size:10px}.hero-invite .sample-rsvp{margin-top:11px;font-size:10px}.hero-product>figcaption{left:0;max-width:49%;font-size:10px}.metric{padding:8px}.metric strong{font-size:21px}.demo-event h3{font-size:16px}.demo-table{font-size:10px}.section{padding:52px 0}.section-head{display:block;margin-bottom:24px}.section-head p{margin-top:12px}.template-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}.template-stage{padding:7px;min-height:225px}.template-stage .invitation-content{padding:15px 8px}.template-stage .sample-title{font-size:23px}.template-stage .invitation-kicker{font-size:8px}.template-stage .invitation-date,.template-stage .invitation-venue{font-size:10px}.template-caption{display:block;margin-top:8px}.template-caption p{font-size:11px}.steps,.product-grid{grid-template-columns:1fr}.step{padding:22px}.section-centered{margin-bottom:24px}.product-panel{padding:22px 17px 0}.product-visual{padding:13px}.audience-grid{grid-template-columns:1fr 1fr;gap:17px 10px}.audience-card,.audience-card:first-child{border-left:1px solid #d6dbd1;padding:8px 12px}.pricing{padding:45px 0}.pricing-panel{grid-template-columns:1fr;gap:24px;padding:26px}.footer-inner{align-items:flex-start}.footer nav{gap:13px}}
 @media(max-width:350px){.wrap{width:calc(100% - 26px)}.hero-actions .btn{width:100%}.template-grid{grid-template-columns:1fr}.template-stage .sample-title{font-size:28px}.hero-product{min-height:340px}.hero-invite{min-width:136px}.demo-table th:nth-child(3),.demo-table td:nth-child(3){display:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}.btn:hover{transform:none}}
+
+/* Same artwork as the invitation builder, scaled for compact product previews. */
+.template-stage{min-height:318px;padding:7px;background:#f3efe6}
+.template-stage .invitation-card{border-radius:4px}
+.template-stage .invitation-content{min-height:0;padding:38px 12px;align-items:center}
+.template-stage .template-summit .invitation-content{align-items:flex-start;padding-inline:18px}
+.template-stage .invitation-content::before{inset:6px}
+.template-stage .invitation-kicker{font-size:8px;letter-spacing:.1em;gap:3px}
+.template-stage .invitation-kicker::before,.template-stage .invitation-kicker::after{width:8px;height:1px}
+.template-stage .sample-title{font-size:clamp(20px,2.15vw,30px);margin:13px 0 17px}
+.template-stage .invitation-date,.template-stage .invitation-venue{font-size:10.5px}
+.hero-invite .invitation-content,.editor-demo .invitation-content{min-height:0}
+.hero-invite .invitation-content::before,.editor-demo .invitation-content::before{inset:6px}
+.hero-invite .invitation-kicker,.editor-demo .invitation-kicker{gap:3px;letter-spacing:.09em}
+.hero-invite .invitation-kicker::before,.hero-invite .invitation-kicker::after,.editor-demo .invitation-kicker::before,.editor-demo .invitation-kicker::after{width:8px;height:1px}
+.hero-invite.invitation-card .invitation-content{padding:32px 15px 30px}
+.editor-demo .invitation-content{padding:29px 14px;justify-content:center}
+@media(max-width:760px){.template-stage{min-height:276px;padding:5px}.template-stage .invitation-content{padding:35px 10px}.template-stage .sample-title{font-size:clamp(19px,4.5vw,26px)}.template-stage .template-summit .invitation-content{padding-inline:13px}.hero-invite.invitation-card .invitation-content{padding:26px 8px}.editor-demo .invitation-content{padding:21px 10px}}
 </style>
 </head>
 <body>
