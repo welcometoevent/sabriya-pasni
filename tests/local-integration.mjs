@@ -40,6 +40,12 @@ export async function runLocal(env=process.env){
   expect(await http('/functions/v1/notice-staging-dispatch',{method:'POST',token:secret}),503,'staging dispatch disabled by default');
   expect(await http('/functions/v1/platform-billing-test',{method:'POST',body:{action:'status'}}),503,'platform billing sandbox disabled by default');
   expect(await http('/functions/v1/platform-billing-test-webhook',{method:'POST',body:{}}),503,'platform billing webhook disabled by default');
+  expect(await http('/functions/v1/platform-billing-test-worker',{method:'POST',token:secret}),503,'subscription worker disabled by default');
+  // Verify PostgREST can resolve the composite-FK inner embeds and nested
+  // time predicates used by the worker in the real disposable database.
+  const n=new Date().toISOString(),due=new Date(Date.now()-300000).toISOString();
+  const candidateQuery=new URLSearchParams({select:'request_id,owner_id,customer_id,offer_id,offer_version,state,session_id,subscription_id,customer:platform_billing_test_customers!inner(enabled),offer:platform_billing_test_offers!inner(price_id,price_cents,currency,interval)','customer.enabled':'eq.true',state:'in.(open,review)',subscription_id:'not.is.null',session_id:'not.is.null',or:'(and(or(reconcile_until.is.null,reconcile_until.lte.'+n+'),or(reconciled_at.is.null,reconciled_at.lte.'+due+')))',order:'reconciled_at.asc.nullsfirst,created_at.asc,request_id.asc',limit:'1'});
+  assert.deepEqual(expect(await http('/rest/v1/platform_billing_test_attempts?'+candidateQuery,{token:service,key:service}),200,'worker candidate query'),[]);
   const a=await user('a'),b=await user('b');
   expect(await api('invitations','billing.status',{}),401,'billing status requires organizer');
   const billing=expect(await api('invitations','billing.status',{},a),200,'server billing status');

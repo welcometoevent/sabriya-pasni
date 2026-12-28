@@ -18,6 +18,20 @@ export function createPlatformBillingTestDb(admin){
    const offer=await result(admin.from('platform_billing_test_offers').select('price_id,price_cents,currency,interval').eq('offer_id',a.offer_id).eq('offer_version',a.offer_version).maybeSingle());
    return offer?{...a,...offer}:null;
   },
+  // Select at most one bound subscription: oldest observation first, no active
+  // lease, five-minute retry interval even if receipts remain pending. The
+  // existing fenced claim independently revalidates the enabled customer.
+  async nextReconcileBinding(now){
+   const n=new Date(now).toISOString(),due=new Date(now-300000).toISOString();
+   const a=await result(admin.from('platform_billing_test_attempts')
+    .select('request_id,owner_id,customer_id,offer_id,offer_version,state,session_id,subscription_id,customer:platform_billing_test_customers!inner(enabled),offer:platform_billing_test_offers!inner(price_id,price_cents,currency,interval)')
+    .eq('customer.enabled',true).in('state',['open','review']).not('subscription_id','is',null).not('session_id','is',null)
+    .or('and(or(reconcile_until.is.null,reconcile_until.lte.'+n+'),or(reconciled_at.is.null,reconciled_at.lte.'+due+'))')
+    .order('reconciled_at',{ascending:true,nullsFirst:true}).order('created_at',{ascending:true}).order('request_id',{ascending:true}).limit(1).maybeSingle());
+   if(!a||a.customer?.enabled!==true||!a.offer||!a.subscription_id||!a.session_id)return null;
+   const {customer,offer,...binding}=a;
+   return {...binding,...offer};
+  },
   bindSubscription:(owner,request,session,customer,subscription)=>rpc('platform_billing_test_bind_subscription',{p_owner:owner,p_request:request,p_session:session,p_customer:customer,p_subscription:subscription}),
   reconcileClaim:(b)=>rpc('platform_billing_test_reconcile_claim',{p_owner:b.owner_id,p_request:b.request_id,p_subscription:b.subscription_id}),
   reconcileFinish:(b,lease,evidence)=>rpc('platform_billing_test_reconcile_finish',{p_owner:b.owner_id,p_request:b.request_id,p_subscription:b.subscription_id,p_lease:lease,p_state:evidence.state,p_invoice:evidence.invoice_id??null,p_intent:evidence.payment_intent_id??null,p_charge:evidence.charge_id??null,p_start:evidence.period_start??null,p_end:evidence.period_end??null}),

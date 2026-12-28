@@ -49,3 +49,7 @@ verify_jwt = false
 [functions.platform-billing-test-webhook]
 # Separate test platform signed event intake; no entitlement processing.
 verify_jwt = false
+
+[functions.platform-billing-test-worker]
+# Separate server-only secret, disabled by default; no automatic schedule.
+verify_jwt = false
