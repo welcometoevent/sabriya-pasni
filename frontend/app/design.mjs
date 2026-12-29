@@ -1,6 +1,6 @@
 // Shared, original invitation renderer. All organizer text uses textContent.
 export const templates=Object.freeze([
- {id:'classic',collection:'Classic',label:'Emerald Botanicals',description:'Artistic • gold botanical stationery',accent:'#d8be82',font:'serif'},
+ {id:'classic',collection:'Classic',label:'Ivory Botanicals',description:'Artistic • ivory and gold stationery',accent:'#a57d48',font:'serif'},
  {id:'classic-minimal',collection:'Classic',label:'Ivory Letterpress',description:'Simple • timeless elegance',accent:'#86536b',font:'serif'},
  {id:'summit',collection:'Summit',label:'Teal Architecture',description:'Artistic • geometric design',accent:'#155b66',font:'sans'},
  {id:'summit-minimal',collection:'Summit',label:'Editorial',description:'Simple • modern professional',accent:'#155b66',font:'sans'},
@@ -43,11 +43,14 @@ export function eventLabel(starts,zone){
  if(!starts)return 'Date and time to be announced';
  try{return new Intl.DateTimeFormat(undefined,{timeZone:zone,weekday:'long',month:'long',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(starts))}catch{return 'Date and time to be announced'}
 }
-export function renderInvitation(root,event,{image=null,greeting=''}={}){
+export function themeMotion(templateId){
+ return ({classic:'reveal',summit:'slide',garden:'bloom',celebration:'celebrate',midnight:'glow',heritage:'reveal'})[templateId]||null;
+}
+export function renderInvitation(root,event,{image=null,greeting='',motion=true}={}){
  const d=designOf(event);root.className='invitation-card template-'+d.template_id+' font-'+d.font_key;
  root.style.setProperty('--event-accent',d.accent_color);
  root.replaceChildren();
- const content=document.createElement('div');content.className='invitation-content';
+ const content=document.createElement('div');content.className='invitation-content';const effect=motion&&themeMotion(d.template_id);if(effect)content.classList.add('theme-motion','motion-'+effect);
  const kicker=document.createElement('p');kicker.className='invitation-kicker';kicker.textContent="You're invited";
  const heading=document.createElement('h1');heading.textContent=event.title||'Your event title';
  const when=document.createElement('p');when.className='invitation-date';when.textContent=eventLabel(event.starts_at,event.timezone);
