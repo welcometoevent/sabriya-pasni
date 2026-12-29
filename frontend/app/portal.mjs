@@ -173,14 +173,18 @@ async function init(){
  el('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){msg('listMsg','Unable to sign out. Try again.',true);return}user=null;view()};
  el('billingToggle').onclick=()=>{if(!user)return;if(!el('billingPanel').hidden){clearBilling();return}el('billingPanel').hidden=false;el('billingToggle').setAttribute('aria-expanded','true');loadBilling()};
  el('privacyToggle').onclick=()=>{if(!user)return;if(!el('privacyPanel').hidden){clearPrivacy();return}el('privacyPanel').hidden=false;loadPrivacy()};
+ el('save').textContent='Save & customize invitation';
  el('toggleCreate').onclick=()=>el('create').classList.toggle('hidden');
  el('title').oninput=()=>{if(!el('slug').dataset.edited)el('slug').value=el('title').value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g,'').trim().replace(/\s+/g,'-').slice(0,80)};
  el('slug').oninput=()=>el('slug').dataset.edited='1';
  el('eventForm').onsubmit=async e=>{e.preventDefault();if(!user)return;el('save').disabled=true;try{
   const starts=new Date(el('date').value);if(!Number.isFinite(starts.valueOf()))throw Error('Enter a valid date.');
-  const {error}=await db.from('events').insert({title:el('title').value.trim(),slug:el('slug').value.trim(),starts_at:starts.toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',venue:el('venue').value.trim(),description:el('description').value.trim()});
-  if(error)throw Error('Could not create event. Check the details and try another URL name.');
-  el('eventForm').reset();el('slug').dataset.edited='';msg('createMsg','Draft event created.');await refresh()
+  const owner=user.id,epoch=sessionEpoch;
+  const {data:created,error}=await db.from('events').insert({title:el('title').value.trim(),slug:el('slug').value.trim(),starts_at:starts.toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',venue:el('venue').value.trim(),description:el('description').value.trim()}).select('id').single();
+  if(user?.id!==owner||sessionEpoch!==epoch)return;
+  if(error||!created?.id)throw Error('Could not create event. Check the details and try another URL name.');
+  el('eventForm').reset();el('slug').dataset.edited='';msg('createMsg','Draft event created. Opening invitation editor…');
+  location.assign('./editor/?event='+encodeURIComponent(created.id))
  }catch(err){msg('createMsg',err.message,true)}finally{el('save').disabled=false}};
  const {data:{user:current},error}=await db.auth.getUser();
  if(recoveryOwner){if(error||current?.id!==recoveryOwner){clearRecovery();user=null;view();msg('authMsg','Recovery session expired. Request another link.',true)}return}
