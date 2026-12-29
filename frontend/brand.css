@@ -1,0 +1,10 @@
+/* One wordmark shared by the public site, organizer and guest pages. */
+a.wte-wordmark{display:inline-flex;align-items:baseline;font:400 32px/1 "DM Serif Display",Georgia,serif;letter-spacing:-.06em;white-space:nowrap;color:#245842;text-decoration:none;flex-shrink:0}
+.wte-wordmark-to{font-family:"Great Vibes",Georgia,cursive;font-size:1.14em;letter-spacing:0;margin:0 2px;color:#a34361}
+.wte-wordmark-event{color:#a34361}
+a.wte-wordmark:focus-visible{outline:3px solid #a34361;outline-offset:4px}
+.wte-brand-lockup{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.wte-brand-lockup strong{font-size:12px;font-weight:600;letter-spacing:.04em;color:#596c62}
+footer a.wte-wordmark{font-size:27px}
+@media(max-width:650px){a.wte-wordmark{font-size:27px}}
+@media(max-width:380px){a.wte-wordmark{font-size:23px}}
