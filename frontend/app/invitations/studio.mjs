@@ -77,6 +77,9 @@ async function init(){
  };
  el('revokeShared').onclick=async()=>{if(!confirm('Disable the event shared link? Existing personal RSVP links will remain valid.'))return;el('makeShared').disabled=true;el('revokeShared').disabled=true;try{await call('admin.unshare');sharedLink='';el('sharedUrl').textContent='';el('sharedResult').classList.add('hidden');msg('sharedMessage','Shared link revoked.')}catch(e){msg('sharedMessage',e.message)}finally{el('makeShared').disabled=false;el('revokeShared').disabled=false}};
  el('copyShared').onclick=async()=>{if(sharedLink)try{await navigator.clipboard.writeText(sharedLink);msg('sharedMessage','Link copied.')}catch{msg('sharedMessage','Select and copy the link manually.')}};
+ el('nativeShared').onclick=async()=>{if(!sharedLink)return;try{if(navigator.share){await navigator.share({title:eventTitle,text:'You’re invited!',url:sharedLink});return;}await navigator.clipboard.writeText(sharedLink);msg('sharedMessage','Link copied. Paste it into your preferred messaging app.')}catch(e){if(e.name!=='AbortError')msg('sharedMessage','Use Copy link or one of the other share options.')}};
+ el('emailShared').onclick=()=>{if(sharedLink)location.href='mailto:?subject='+encodeURIComponent('Invitation: '+eventTitle)+'&body='+encodeURIComponent(sharedLink)};
+ el('smsShared').onclick=()=>{if(sharedLink)location.href='sms:?body='+encodeURIComponent('Invitation: '+eventTitle+' '+sharedLink)};
  el('whatsappShared').onclick=()=>{if(sharedLink)location.href='https://wa.me/?text='+encodeURIComponent('Invitation: '+eventTitle+' '+sharedLink)};
  el('signIn').disabled=false;el('refresh').onclick=()=>load();el('moreGuests').onclick=()=>load(true);el('search').oninput=render;
  el('export').onclick=()=>{const rows=[['Household','Email','Phone','Source','Status','Attendees','Created'],...items.map(i=>[i.household_name,i.email,i.phone,i.source||'household',statusOf(i),responseOf(i)?.guest_count??0,i.created_at])];
