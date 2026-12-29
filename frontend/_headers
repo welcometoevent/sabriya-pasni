@@ -5,5 +5,28 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
-  X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
+
+/app
+  X-Robots-Tag: noindex, nofollow
+
+/app/*
+  X-Robots-Tag: noindex, nofollow
+
+/invite
+  X-Robots-Tag: noindex, nofollow
+
+/invite/*
+  X-Robots-Tag: noindex, nofollow
+
+/privacy
+  X-Robots-Tag: noindex, nofollow
+
+/privacy/*
+  X-Robots-Tag: noindex, nofollow
+
+/terms
+  X-Robots-Tag: noindex, nofollow
+
+/terms/*
+  X-Robots-Tag: noindex, nofollow
