@@ -38,4 +38,5 @@ previous.addEventListener('click',()=>slide(-1));
 next.addEventListener('click',()=>slide(1));
 track.addEventListener('scroll',refreshGallery,{passive:true});
 window.addEventListener('resize',refreshGallery);
+document.getElementById('galleryDisclosure')?.addEventListener('toggle',refreshGallery);
 refreshGallery();
